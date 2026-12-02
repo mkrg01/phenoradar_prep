@@ -132,10 +132,10 @@ def test_two_skims_compose_all_species_membership_and_plot(tmp_path):
     assert meta["O"]["role"] == "outgroup" and meta["O"]["contrast_pair_id"] == ""
     assert meta["O"]["C4"] == "0" and meta["O"]["trait_clade_id"] != ""
     assert meta["O"]["is_representative"] == "1"
-    plot(out / "summary_tree.nwk", out / "species_metadata.tsv", out / "summary.json", out)
-    assert (out / "summary_tree.pdf").read_bytes().startswith(b"%PDF")
-    assert "pair = " not in (out / "summary_tree.svg").read_text()
-    assert "pair = " in (out / "summary_tree_id.svg").read_text()
+    plot(out / "trait_clade_tree.nwk", out / "species_metadata.tsv", out / "summary.json", out)
+    assert (out / "contrast_pair_tree.pdf").read_bytes().startswith(b"%PDF")
+    assert "pair = " not in (out / "contrast_pair_tree.svg").read_text()
+    assert "pair = " in (out / "contrast_pair_tree_id.svg").read_text()
 
 
 def test_polytomy_is_not_arbitrarily_split_into_pairs(tmp_path):
@@ -251,7 +251,7 @@ def test_both_workflow_branches_infer_with_automatic_root(tmp_path, command_envi
     config.write_text(yaml.safe_dump(cfg))
     assert "Nothing to be done" in run(["contrast_pairs"])
     assert full_pairs.stat().st_mtime_ns == full_pair_mtime
-    (full_pairs.parent / "summary_tree.pdf").unlink()
+    (full_pairs.parent / "contrast_pair_tree.pdf").unlink()
     run(["contrast_pairs"])
     assert full_pairs.stat().st_mtime_ns == full_pair_mtime
     assert full_tree.stat().st_mtime_ns == full_mtime
@@ -259,7 +259,7 @@ def test_both_workflow_branches_infer_with_automatic_root(tmp_path, command_envi
     assert (observed / "species_tree.nwk").stat().st_mtime_ns == observed_mtime
     cfg["phylogeny"]["trees"] = ["representatives"]
     config.write_text(yaml.safe_dump(cfg))
-    (result / "phylogeny/representatives/contrast/summary_tree.pdf").unlink()
+    (result / "phylogeny/representatives/contrast/contrast_pair_tree.pdf").unlink()
     run(["contrast_pairs"])
     assert contrast_tree.stat().st_mtime_ns == contrast_mtime
     assert full_tree.stat().st_mtime_ns == full_mtime

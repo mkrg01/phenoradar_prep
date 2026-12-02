@@ -19,6 +19,7 @@ onstart:
     configure_scheduler(workflow)
 
 from common import RANDOM_SEED, existing_product
+from contrast_metadata import CONTRAST_PAIR_TREE, TRAIT_CLADE_TREE
 from configuration import validate_keys, validate_analysis
 from layout import input_layout, run_layout
 INPUTS, BUSCO_FULL, SPECIES_LIST, FOSSIL_MAP = input_layout(config.get("input_root", "input"))
@@ -129,8 +130,9 @@ wildcard_constraints:
 CONTRAST = f"{REPRESENTATIVES}/contrast"
 ROOTING = f"{OUT}/{ROOTING_REL}"
 CONTRAST_OUTPUTS = [
-    "contrast_pairs.tsv", "species_metadata.tsv", "summary.json", "summary_tree.nwk",
-    "summary_tree.pdf", "summary_tree.svg", "summary_tree_id.pdf", "summary_tree_id.svg", "contrastive.nwk",
+    "contrast_pairs.tsv", "species_metadata.tsv", "summary.json", f"{TRAIT_CLADE_TREE}.nwk",
+    f"{CONTRAST_PAIR_TREE}.pdf", f"{CONTRAST_PAIR_TREE}.svg",
+    f"{CONTRAST_PAIR_TREE}_id.pdf", f"{CONTRAST_PAIR_TREE}_id.svg", "contrastive.nwk",
     "phylogenetic_blocks.tsv", "phylogenetic_block_tree.pdf", "phylogenetic_block_tree.svg",
     "phylogenetic_block_tree_id.pdf", "phylogenetic_block_tree_id.svg"]
 CONSUMER_METADATA_FINAL = ([f"{OUT}/filtered"] if EXCLUDE_SPECIES else

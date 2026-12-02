@@ -108,8 +108,8 @@ def test_invalid_anchors_or_membership_are_rejected(problem):
     with pytest.raises(ValueError): annotate(Tree(NEWICK, parser=0), rows, "C4")
 
 
-@pytest.fixture
-def saved_analysis(tmp_path):
+@pytest.fixture(params=["summary_tree.nwk", "trait_clade_tree.nwk"])
+def saved_analysis(tmp_path, request):
     source = tmp_path / "analysis"
     rows = metadata()
     write_json(source / "analysis.json", {"pipeline": {"trait": "C4", "phylogeny": {
@@ -121,7 +121,7 @@ def saved_analysis(tmp_path):
               [dict(species=r["species"], scientific_name=f"Plant {r['species']}", run=f"Run_{r['species']}") for r in rows])
     contrast = source / "phylogeny/representatives/contrast"
     write_tsv(contrast / "species_metadata.tsv", list(rows[0]), rows)
-    (contrast / "summary_tree.nwk").write_text(NEWICK)
+    (contrast / request.param).write_text(NEWICK)
     write_tsv(contrast / "contrast_pairs.tsv", ["contrast_pair_id", "representative_a", "representative_b"],
               [dict(contrast_pair_id="1", representative_a="A", representative_b="B"),
                dict(contrast_pair_id="2", representative_a="C", representative_b="D")])
@@ -139,6 +139,7 @@ def test_saved_analysis_export_is_atomic_preserves_sources_and_validates_provena
     assert sum(bool(r["contrast_pair_id"]) for r in ready) == 6
     assert all(r["family"] == "Plant family" for r in ready)
     contrast = output / "phylogeny/representatives/contrast"
+    assert (contrast / "trait_clade_tree.nwk").read_text() == NEWICK
     assert validate_result(contrast, "C4") == result["branches"]["representatives"]
     for stem in ["phylogenetic_block_tree", "phylogenetic_block_tree_id"]:
         assert (contrast / f"{stem}.pdf").read_bytes().startswith(b"%PDF")

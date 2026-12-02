@@ -8,7 +8,8 @@ import shutil
 import tempfile
 
 from common import file_record, now, read_tsv, sha256, write_json, write_tsv
-from contrast_metadata import BLOCK_COLUMN, CLADE_COLUMN, canonical_rows, read_blocks
+from contrast_metadata import (BLOCK_COLUMN, CLADE_COLUMN, TRAIT_CLADE_TREE,
+                               canonical_rows, read_blocks, trait_clade_tree_path)
 
 COLUMN = BLOCK_COLUMN
 POLICY = "maximal rooted clade containing one selected contrast pair and no other selected pair"
@@ -108,7 +109,7 @@ def validate_result(folder, trait):
     """Recompute memberships and counts for native-output integrity checks."""
     from ete4 import Tree
     folder = Path(folder)
-    text = (folder / "summary_tree.nwk").read_text()
+    text = trait_clade_tree_path(folder).read_text()
     saved = canonical_rows(read_tsv(folder / "species_metadata.tsv"), trait_clades=True)
     rows, clades, report = annotate(Tree(text, parser=0) if text.strip() else None, saved, trait)
     expected = [{key: str(value) for key, value in row.items()} for row in clades]
@@ -168,19 +169,21 @@ def export_analysis(analysis, outdir=None):
             original = source / "phylogeny" / branch / "contrast"
             target = stage / "phylogeny" / branch / "contrast"
             target.mkdir(parents=True)
-            text = consume(original / "summary_tree.nwk").read_text()
+            saved_tree = consume(trait_clade_tree_path(original))
+            text = saved_tree.read_text()
             tree = Tree(text, parser=0) if text.strip() else None
             rows, clades, report = annotate(tree, read_tsv(consume(original / "species_metadata.tsv")), trait)
             summary = json.loads(consume(original / "summary.json").read_text())
             if summary["trait"] != trait or summary["contrast_pairs"] != len(clades):
                 raise ValueError("saved contrast summary differs from expanded-pair input")
-            for name in ["summary_tree.nwk", "contrast_pairs.tsv"]:
-                shutil.copyfile(consume(original / name), target / name)
+            target_tree = target / f"{TRAIT_CLADE_TREE}.nwk"
+            shutil.copyfile(saved_tree, target_tree)
+            shutil.copyfile(consume(original / "contrast_pairs.tsv"), target / "contrast_pairs.tsv")
             write_tsv(target / "species_metadata.tsv", list(rows[0]) if rows else ["species", trait, COLUMN], rows)
             write_tsv(target / "phylogenetic_blocks.tsv", TABLE_FIELDS, clades)
             write_json(target / "summary.json", {**summary, **report})
             validate_result(target, trait)
-            plot(target / "summary_tree.nwk", target / "species_metadata.tsv", target / "summary.json",
+            plot(target_tree, target / "species_metadata.tsv", target / "summary.json",
                  target, samples=stage / "metadata/samples.tsv", expanded=True)
             pair_tables[branch] = target / "species_metadata.tsv"
             reports[branch] = report

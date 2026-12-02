@@ -82,10 +82,10 @@ Under `results/<build>/downstream/<analysis>/phylogeny/<tree>/contrast/`:
 | `contrast_pairs.tsv` | Pair states, representatives, and counts |
 | `species_metadata.tsv` | Traits, trait-clade membership, display representatives, and nullable pair/block IDs |
 | `phylogenetic_blocks.tsv` | Anchoring pairs, block membership counts, and both trait-state counts |
-| `summary_tree.nwk`, `.all.tsv`, `.sampled.tsv` | One display tip per trait clade, plus full and sampled membership tables |
+| `trait_clade_tree.nwk`, `.all.tsv`, `.sampled.tsv` | One display tip per trait clade, plus full and sampled membership tables |
 | `contrastive.nwk`, `.all.tsv`, `.sampled.tsv` | Representative views of pair candidates, including unresolved candidates |
-| `summary_tree.pdf`, `.svg` | Publication view: scientific names, trait-clade species counts, and red pair clades |
-| `summary_tree_id.pdf`, `.svg` | Same tree with run, trait-clade, and pair IDs in tip labels |
+| `contrast_pair_tree.pdf`, `.svg` | Publication view with scientific names, trait-clade species counts, and red pair clades |
+| `contrast_pair_tree_id.pdf`, `.svg` | Same tree with run, trait-clade, and pair IDs in tip labels |
 | `phylogenetic_block_tree.pdf`, `.svg` | Same tree with block shading and blue block branches; pair branches remain red |
 | `phylogenetic_block_tree_id.pdf`, `.svg` | Block view with run, trait-clade, pair, and block IDs |
 | `summary.json` | Counts, settings, and provenance |
@@ -120,7 +120,7 @@ releases.
 contrast pair and no other selected pair. Start at each pair's common ancestor
 on the input molecular tree, then ascend until the parent contains another
 pair. Unpaired tips remain available during expansion. The exported
-`summary_tree.nwk` shows the same assignments using one display tip per trait
+`trait_clade_tree.nwk` shows the same assignments using one display tip per trait
 clade; the pair-only `contrastive.nwk` omits unpaired tips.
 
 Blocks are disjoint and use the anchoring pair IDs. An added sample
@@ -143,8 +143,9 @@ python workflow/scripts/expanded_pair_clades.py --analysis results/leaf/downstre
 
 Run with the workflow test environment or the dating environment defined in
 [`workflow/envs/dating.yaml`](../workflow/envs/dating.yaml).
-Every configured contrast branch must already have its summary tree, metadata,
-pair table, and summary. Outputs go under `<analysis>/phylogenetic_blocks/`:
+Every configured contrast branch must have its trait-clade tree, metadata,
+pair table, and summary. Saved `summary_tree.nwk` files from earlier versions
+are accepted. Outputs go under `<analysis>/phylogenetic_blocks/`:
 
 - `metadata/species_metadata.tsv`: the full cohort, taxonomy, original pairs,
   and phylogenetic-block columns; its JSON records the joins.

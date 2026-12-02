@@ -78,9 +78,9 @@ if "representatives" in PHY["trees"]:
                 code=f"{SCRIPTS}/contrast_pairs.py",
                 helpers=[f"{SCRIPTS}/{name}.py" for name in ["common", "species_traits", "phylogeny_root", "phylogeny_outgroup", "nwkit_runtime", "sample_identity", "expanded_pair_clades", "contrast_metadata"]]
             output:
-                tree=f"{CONTRAST}/summary_tree.nwk",
-                all=f"{CONTRAST}/summary_tree.all.tsv",
-                sampled=f"{CONTRAST}/summary_tree.sampled.tsv",
+                tree=f"{CONTRAST}/{TRAIT_CLADE_TREE}.nwk",
+                all=f"{CONTRAST}/{TRAIT_CLADE_TREE}.all.tsv",
+                sampled=f"{CONTRAST}/{TRAIT_CLADE_TREE}.sampled.tsv",
                 contrastive=f"{CONTRAST}/contrastive.nwk",
                 contrast_all=f"{CONTRAST}/contrastive.all.tsv",
                 contrast_sampled=f"{CONTRAST}/contrastive.sampled.tsv",
@@ -101,15 +101,17 @@ if "representatives" in PHY["trees"]:
 rule plot_contrast_tree:
     wildcard_constraints: contrast_branch=CONTRAST_BRANCH_PATTERN
     input:
-        tree=f"{OUT}/{{contrast_branch}}/summary_tree.nwk",
+        tree=f"{OUT}/{{contrast_branch}}/{TRAIT_CLADE_TREE}.nwk",
         metadata=f"{OUT}/{{contrast_branch}}/species_metadata.tsv",
         summary=f"{OUT}/{{contrast_branch}}/summary.json",
         samples=f"{META}/samples.tsv",
         code=f"{SCRIPTS}/plot_contrast_tree.py",
         helpers=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/phylogeny_outgroup.py", f"{SCRIPTS}/sample_identity.py", f"{SCRIPTS}/expanded_pair_clades.py", f"{SCRIPTS}/contrast_metadata.py"]
     output:
-        pdf=f"{OUT}/{{contrast_branch}}/summary_tree.pdf", svg=f"{OUT}/{{contrast_branch}}/summary_tree.svg",
-        id_pdf=f"{OUT}/{{contrast_branch}}/summary_tree_id.pdf", id_svg=f"{OUT}/{{contrast_branch}}/summary_tree_id.svg"
+        pdf=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.pdf",
+        svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.svg",
+        id_pdf=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}_id.pdf",
+        id_svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}_id.svg"
     params: outdir=f"{OUT}/{{contrast_branch}}"
     conda: "../envs/dating.yaml"
     resources: mem_mb=4000
@@ -122,7 +124,7 @@ rule plot_contrast_tree:
 rule plot_expanded_pair_tree:
     wildcard_constraints: contrast_branch=CONTRAST_BRANCH_PATTERN
     input:
-        tree=f"{OUT}/{{contrast_branch}}/summary_tree.nwk",
+        tree=f"{OUT}/{{contrast_branch}}/{TRAIT_CLADE_TREE}.nwk",
         metadata=f"{OUT}/{{contrast_branch}}/species_metadata.tsv",
         summary=f"{OUT}/{{contrast_branch}}/summary.json",
         samples=f"{META}/samples.tsv",
@@ -152,9 +154,9 @@ rule identify_phylogeny_contrast_pairs:
         helpers=[f"{SCRIPTS}/{name}.py" for name in ["common", "species_traits", "phylogeny_root", "phylogeny_outgroup", "nwkit_runtime", "sample_identity", "expanded_pair_clades", "contrast_metadata"]]
     output:
         observed=f"{PHYLO_RUN}/contrast/observed_tree.nwk",
-        tree=f"{PHYLO_RUN}/contrast/summary_tree.nwk",
-        all=f"{PHYLO_RUN}/contrast/summary_tree.all.tsv",
-        sampled=f"{PHYLO_RUN}/contrast/summary_tree.sampled.tsv",
+        tree=f"{PHYLO_RUN}/contrast/{TRAIT_CLADE_TREE}.nwk",
+        all=f"{PHYLO_RUN}/contrast/{TRAIT_CLADE_TREE}.all.tsv",
+        sampled=f"{PHYLO_RUN}/contrast/{TRAIT_CLADE_TREE}.sampled.tsv",
         contrastive=f"{PHYLO_RUN}/contrast/contrastive.nwk",
         contrast_all=f"{PHYLO_RUN}/contrast/contrastive.all.tsv",
         contrast_sampled=f"{PHYLO_RUN}/contrast/contrastive.sampled.tsv",

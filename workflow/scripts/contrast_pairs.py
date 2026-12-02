@@ -14,7 +14,7 @@ from phylogeny_root import nwkit_backend, species_rows
 from species_traits import read_species_traits
 from sample_identity import species_id, traits_for_samples
 from expanded_pair_clades import COLUMN, TABLE_FIELDS, annotate
-from contrast_metadata import CLADE_COLUMN
+from contrast_metadata import CLADE_COLUMN, TRAIT_CLADE_TREE
 
 
 def group_traits(tree, rows):
@@ -202,13 +202,13 @@ def summarize_tree(inferred, rows, all_traits, tip_for_species, outdir, trait, s
     # Representatives affect only the exported views and their tip labels.
     # Pair IDs and block membership have already been fixed on the input tree.
     if rows:
-        _, second_reps = save_skim(inferred.copy(), frame, out / "summary_tree", seed)
-        summary_tree = Tree((out / "summary_tree.nwk").read_text(), parser=0)
-        skim(summary_tree, [{k: r[k] for k in ["leaf_name", "trait", "busco_percent"]}
+        _, second_reps = save_skim(inferred.copy(), frame, out / TRAIT_CLADE_TREE, seed)
+        clade_tree = Tree((out / f"{TRAIT_CLADE_TREE}.nwk").read_text(), parser=0)
+        skim(clade_tree, [{k: r[k] for k in ["leaf_name", "trait", "busco_percent"]}
                             for r in second_reps], out / "contrastive", seed, contrastive=True)
     else:
         second_reps = []
-        for prefix in ["summary_tree", "contrastive"]:
+        for prefix in [TRAIT_CLADE_TREE, "contrastive"]:
             fields = ["leaf_name", "trait", "busco_percent", "group"]
             if prefix == "contrastive":
                 fields += ["contrastive_clade"]

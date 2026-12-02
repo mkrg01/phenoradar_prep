@@ -13,6 +13,7 @@ import tempfile
 
 from common import (atomic_writer, existing_product, RANDOM_SEED, file_record, now,
                     species_from_gene_id, text_open, write_json, write_tsv)
+from contrast_metadata import TRAIT_CLADE_TREE
 from mapping_tables import load_tables, read_species, relative_file, subset
 from sample_identity import expression_run, sample_run_map
 from layout import (ORTHOGROUP_MAPPING, ORTHOGROUP_EXPRESSION, ORTHOGROUP_ALIGNMENTS,
@@ -541,8 +542,9 @@ def export_contrast(job, branch, trait, seed):
                        job.input(job.inventory["sections"]["traits"]["path"]),
                        out, trait=trait, seed=seed, exclude_species=sorted(job.excluded),
                        trait_labels=labels)
-    plot(out / "summary_tree.nwk", out / "species_metadata.tsv", out / "summary.json", out, samples=samples)
-    plot(out / "summary_tree.nwk", out / "species_metadata.tsv", out / "summary.json", out, samples=samples, expanded=True)
+    clade_tree = out / f"{TRAIT_CLADE_TREE}.nwk"
+    plot(clade_tree, out / "species_metadata.tsv", out / "summary.json", out, samples=samples)
+    plot(clade_tree, out / "species_metadata.tsv", out / "summary.json", out, samples=samples, expanded=True)
     job.counts[f"{branch}_contrast"] = {k: report[k] for k in
                                        ["source_species", "retained_species", "observed_species", "contrast_pairs"]}
 

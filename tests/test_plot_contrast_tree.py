@@ -66,9 +66,9 @@ def test_trait_legend_matches_tip_colors_and_fits_above_labels(
     monkeypatch.setattr(plt, "close", check_and_close)
     plot(tree, metadata, summary, tmp_path)
     assert checked == [True, True]
-    for stem in ["summary_tree", "summary_tree_id"]:
+    for stem in ["contrast_pair_tree", "contrast_pair_tree_id"]:
         assert (tmp_path / f"{stem}.pdf").read_bytes().startswith(b"%PDF")
-    svg = (tmp_path / "summary_tree.svg").read_text()
+    svg = (tmp_path / "contrast_pair_tree.svg").read_text()
     assert "C₃" not in svg and "C₄" not in svg
     assert {path: path.read_bytes() for path in original} == original
 
@@ -81,7 +81,7 @@ def test_empty_tree_reports_configured_trait(tmp_path):
     summary = tmp_path / "summary.json"
     write_json(summary, {"trait": "carnivory", "summary_species": 0, "state_order": ["0", "1"]})
     plot(tree, metadata, summary, tmp_path)
-    for stem in ["summary_tree", "summary_tree_id"]:
+    for stem in ["contrast_pair_tree", "contrast_pair_tree_id"]:
         assert "No species with observed carnivory" in (tmp_path / f"{stem}.svg").read_text()
         assert (tmp_path / f"{stem}.pdf").read_bytes().startswith(b"%PDF")
     assert json.loads(summary.read_text())["state_order"] == ["0", "1"]

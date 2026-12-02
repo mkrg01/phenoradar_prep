@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 
 from common import read_tsv
-from contrast_metadata import canonical_rows
+from contrast_metadata import CONTRAST_PAIR_TREE, canonical_rows
 from expanded_pair_clades import COLUMN, clade_roots
 
 
@@ -53,7 +53,8 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False):
     from matplotlib.textpath import TextToPath
     from ete4 import Tree
     info = json.loads(Path(summary).read_text())
-    stems = ["phylogenetic_block_tree", "phylogenetic_block_tree_id"] if expanded else ["summary_tree", "summary_tree_id"]
+    stem = "phylogenetic_block_tree" if expanded else CONTRAST_PAIR_TREE
+    stems = [stem, f"{stem}_id"]
     metadata_rows = canonical_rows(read_tsv(metadata), trait_clades=True)
     rows = {r["species"]: r for r in metadata_rows if r["is_representative"] == "1"}
     if not Path(tree).read_text().strip():

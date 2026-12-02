@@ -7,6 +7,8 @@ from common import read_tsv
 BLOCK_COLUMN = "phylogenetic_block_id"
 LEGACY_BLOCK_COLUMN = "expanded_pair_clade_id"
 CLADE_COLUMN = "trait_clade_id"
+TRAIT_CLADE_TREE = "trait_clade_tree"
+CONTRAST_PAIR_TREE = "contrast_pair_tree"
 
 
 def canonical_column(name, *, trait_clades=False):
@@ -35,6 +37,13 @@ def canonical_row(row, *, trait_clades=False):
 
 def canonical_rows(rows, *, trait_clades=False):
     return [canonical_row(row, trait_clades=trait_clades) for row in rows]
+
+
+def trait_clade_tree_path(directory):
+    """Find the representative tree in current or historical results."""
+    directory = Path(directory)
+    current = directory / f"{TRAIT_CLADE_TREE}.nwk"
+    return current if current.is_file() else directory / "summary_tree.nwk"
 
 
 def read_blocks(directory):
