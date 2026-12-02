@@ -64,11 +64,15 @@ a nonmonophyletic group stops inference. No extra species are added.
 count and uses its most BUSCO-complete sample as the ASTRAL anchor. An explicit
 outgroup uses the first sample in sorted order. See `rooting/anchor.json`.
 
-After inference, nwkit tries NCBI, OpenTree, and TimeTree in that order. The NCBI
-step uses the frozen taxonomy. The other two query their services by scientific
-name. If the references cannot resolve a split, check `rooting/outgroup.log`
-under the analysis logs and specify `phylogeny.outgroup` explicitly. Review
-`rooting/outgroup.json` for the final split.
+When a single explicitly selected sample matches the validated ASTRAL root,
+the workflow copies the ASTRAL Newick verbatim and records `method: astral_anchor`
+in `rooting/outgroup.json`. In `auto` mode, the same rule applies when the
+frozen NCBI guide has two basal branches, one with just the anchor sample and
+the other with multiple species.
+
+For other `auto` cases, nwkit tries NCBI, OpenTree, and TimeTree in that order.
+The latter two query by scientific name. If the references cannot resolve a
+split, check `rooting/outgroup.log` and specify `phylogeny.outgroup` explicitly.
 
 Rooting preserves the inferred topology and branch lengths. A new root splits
 its edge at the midpoint. treePL uses the rooted split for dating. The branch lengths

@@ -88,6 +88,15 @@ def anchor_clade(tree, scores, taxa):
     return sorted(min(children, key=rank)), detail
 
 
+def has_singleton_guide_root(selection, sample_count):
+    """Recognize a resolved NCBI split with one outgroup sample."""
+    species_counts = selection.get("basal_species_counts", [])
+    return (selection.get("source") == "ncbi"
+            and selection.get("basal_clade_sizes") == [1, sample_count - 1]
+            and len(species_counts) == 2
+            and species_counts[0] == 1 and species_counts[1] > 1)
+
+
 def prepare_root(samples, metadata, output, qc, outgroup="auto", tree=None, for_anchor=False):
     if not (isinstance(outgroup, str) and outgroup.strip() or
             isinstance(outgroup, list) and outgroup and all(isinstance(n, str) and n.strip() for n in outgroup)):
@@ -167,7 +176,6 @@ def taxonomy_split(tree, rows, taxonomy_db, directory):
 
 def root_species_tree(samples, tree, tree_qc, anchor_qc, output, qc, outgroup_file,
                       rooting_qc, taxonomy_db=None):
-    from ete4.parser.newick import make_parser
     from infer_phylogeny import read_tree
 
     rows = species_rows(samples)
@@ -179,22 +187,33 @@ def root_species_tree(samples, tree, tree_qc, anchor_qc, output, qc, outgroup_fi
         raise ValueError("ASTRAL tree and anchor selection disagree")
     validate_root(inferred, [anchor])
     if selection["requested"] == "auto":
-        outgroup, detail = taxonomy_split(inferred, rows, taxonomy_db, Path(output).parent)
+        if selection.get("outgroup") == [anchor] and has_singleton_guide_root(selection, len(rows)):
+            outgroup, detail = [anchor], {"source": "ncbi"}
+        else:
+            outgroup, detail = taxonomy_split(inferred, rows, taxonomy_db, Path(output).parent)
     else:
         outgroup = outgroup_ids(selection["outgroup"])
-        detail = {"source": "explicit", "method": "exact_outgroup"}
+        detail = {"source": "explicit"}
 
-    # Apply the split to the original with numerical supports as edge attributes.
-    for node in inferred.traverse():
-        if not node.is_leaf and not node.is_root and node.name:
-            node.support = float(node.name)
-            node.name = ""
-    root_on_outgroup(inferred, outgroup)
-    for node in inferred.traverse():
-        if not node.is_leaf:
-            node.name = "" if node.is_root or node.support is None else str(node.support)
-    with atomic_writer(output) as handle:
-        handle.write(inferred.write(parser=make_parser(1, dist="%.17g")) + "\n")
+    if outgroup == [anchor]:
+        detail.setdefault("method", "astral_anchor")
+        with atomic_writer(output, "wb") as handle:
+            handle.write(Path(tree).read_bytes())
+    else:
+        from ete4.parser.newick import make_parser
+
+        detail.setdefault("method", "exact_outgroup")
+        # Apply the split to the original with numerical supports as edge attributes.
+        for node in inferred.traverse():
+            if not node.is_leaf and not node.is_root and node.name:
+                node.support = float(node.name)
+                node.name = ""
+        root_on_outgroup(inferred, outgroup)
+        for node in inferred.traverse():
+            if not node.is_leaf:
+                node.name = "" if node.is_root or node.support is None else str(node.support)
+        with atomic_writer(output) as handle:
+            handle.write(inferred.write(parser=make_parser(1, dist="%.17g")) + "\n")
     with atomic_writer(outgroup_file) as handle:
         handle.write("\n".join(outgroup) + "\n")
     rooting = {"created_at": now(), **detail, "outgroup": outgroup,

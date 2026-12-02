@@ -312,6 +312,43 @@ def test_root_validator_accepts_complete_clade_and_rejects_nonmonophyly(tmp_path
             rooted_tree(path, names, invalid)
 
 
+@pytest.mark.parametrize(("selector", "guide_text", "method"), [
+    ("O", "(O,A,(B,C));", "astral_anchor"),
+    ("auto", "(O,(A,B,C));", "astral_anchor"),
+    ("auto", "(O,A,(B,C));", "nwkit_taxonomy"),
+])
+def test_singleton_astral_root_is_preserved(tmp_path, monkeypatch, selector, guide_text, method):
+    names = ["O", "A", "B", "C"]
+    samples, metadata, guide, anchor, anchor_qc = [
+        tmp_path / name for name in ("samples.tsv", "metadata.tsv", "guide.nwk", "anchor.txt", "anchor.json")]
+    write_tsv(samples, ["species", "taxid", "cds"],
+              [dict(species=name, taxid=i, cds="unused") for i, name in enumerate(names, 1)])
+    write_tsv(metadata, ["species", "busco_percent"],
+              [dict(species=name, busco_percent=100 - i) for i, name in enumerate(names)])
+    guide.write_text(guide_text)
+    prepare_root(samples, metadata, anchor, anchor_qc, outgroup=selector, tree=guide, for_anchor=True)
+    assert anchor.read_text() == "O\n"
+    raw, raw_qc, output, qc, outgroup, rooting_qc = [
+        tmp_path / name for name in ("astral.nwk", "astral.json", "rooted.nwk", "rooted.json",
+                                     "outgroup.txt", "outgroup.json")]
+    raw.write_bytes(b"(O:2.000,((A:4,B:5)0.8000:7,C:6)1.00:2);\n")
+    raw_qc.write_text(json.dumps({"astral_root_anchor": "O"}))
+    lookups = []
+
+    def lookup(*args):
+        lookups.append(True)
+        return ["O"], {"source": "nwkit", "method": "nwkit_taxonomy"}
+
+    monkeypatch.setattr("phylogeny_root.taxonomy_split", lookup)
+    monkeypatch.setattr("phylogeny_root.root_on_outgroup",
+                        lambda *args: pytest.fail("ASTRAL split should be preserved"))
+    root_species_tree(samples, raw, raw_qc, anchor_qc, output, qc, outgroup, rooting_qc)
+    assert len(lookups) == int(method == "nwkit_taxonomy")
+    assert output.read_bytes() == raw.read_bytes()
+    assert outgroup.read_text() == "O\n"
+    assert json.loads(rooting_qc.read_text())["method"] == method
+
+
 @pytest.mark.parametrize("source", ["ncbi", "opentree", "timetree", "failure"])
 def test_automatic_anchor_and_multispecies_root_are_independent(tmp_path, tiny_inputs, monkeypatch, source):
     from ete4 import Tree
