@@ -8,6 +8,10 @@ from pathlib import Path
 from common import read_tsv
 from contrast_metadata import CONTRAST_PAIR_TREE, canonical_rows
 from expanded_pair_clades import COLUMN, clade_roots
+from figure_colors import (
+    BINARY_TRAIT_COLORS, CONTRAST_PAIR_COLOR, PHYLOGENETIC_BLOCK_BACKGROUND,
+    PHYLOGENETIC_BLOCK_COLOR,
+)
 
 
 def tip_identity(row, samples):
@@ -150,7 +154,7 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
         state_order = ["0", "1"]
     if "" in states or len(state_order) > 2 or not set(states) <= set(state_order):
         raise ValueError("plot requires at most two observed trait states matching the recorded state order")
-    colors = dict(zip(state_order, ["#595959", "#009E73"]))
+    colors = dict(zip(state_order, BINARY_TRAIT_COLORS.values()))
     labels = {state: info.get("trait_labels", {}).get(state, state) for state in states}
     distance = {phy: 0.0}
     for node in phy.traverse("preorder"):
@@ -194,6 +198,11 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
         if not node.is_leaf:
             y[node] = sum(y[c] for c in node.children) / len(node.children)
 
+    def branch_color(node, pair_marks, block_marks):
+        if node in pair_marks:
+            return CONTRAST_PAIR_COLOR
+        return PHYLOGENETIC_BLOCK_COLOR if node in block_marks else "#202020"
+
     with plt.rc_context({"font.family": "DejaVu Sans", "font.size": 8,
                          "pdf.fonttype": 42, "ps.fonttype": 42, "svg.fonttype": "none",
                          "lines.solid_capstyle": "butt", "savefig.facecolor": "white",
@@ -207,14 +216,14 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
             for root in expanded_roots.values():
                 positions = [y[tip] for tip in root.leaves()]
                 ax.axhspan(min(positions) - row_height * 0.46, max(positions) + row_height * 0.46,
-                           color="#E8F1F8", linewidth=0, zorder=0)
+                           color=PHYLOGENETIC_BLOCK_BACKGROUND, linewidth=0, zorder=0)
             for node in phy.traverse():
                 if node.children:
                     ax.plot([x[node]] * 2, [min(y[c] for c in node.children), max(y[c] for c in node.children)],
-                            color="#C62828" if node in paired_nodes else "#0072B2" if node in expanded_nodes else "#202020", linewidth=0.7)
+                            color=branch_color(node, paired_nodes, expanded_nodes), linewidth=0.7)
                 for child in node.children:
                     ax.plot([x[node], x[child]], [y[child]] * 2,
-                            color="#C62828" if child in paired_edges else "#0072B2" if child in expanded_edges else "#202020", linewidth=0.7)
+                            color=branch_color(child, paired_edges, expanded_edges), linewidth=0.7)
             for node in tips:
                 row = rows[node.name]
                 ax.plot([x[node] + 3, name_x - 4], [y[node]] * 2, color="#BBBBBB",
@@ -233,10 +242,10 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
                       ncol=len(states), frameon=False, borderaxespad=0,
                       handlelength=0.8, handletextpad=0.5, columnspacing=1.5)
             if clades:
-                handles = [Line2D([], [], color="#C62828", linewidth=0.7)]
+                handles = [Line2D([], [], color=CONTRAST_PAIR_COLOR, linewidth=0.7)]
                 names = ["Contrast pair clade"]
                 if expanded_roots:
-                    handles.append(Line2D([], [], color="#0072B2", linewidth=0.7))
+                    handles.append(Line2D([], [], color=PHYLOGENETIC_BLOCK_COLOR, linewidth=0.7))
                     names.append("Phylogenetic block")
                 ax.add_artist(Legend(ax, handles, names, loc="upper left",
                                      bbox_to_anchor=(margin, height - margin - 32),

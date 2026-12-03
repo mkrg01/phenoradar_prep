@@ -137,6 +137,8 @@ def test_pair_ids_and_blocks_do_not_depend_on_display_representatives(tmp_path):
             assert tips == [tip for tip in source_order if tip in tips]
         validate_result(out, "C4")
         plot(out / "trait_clade_tree.nwk", out / "species_metadata.tsv", out / "summary.json", out, expanded=True)
+        svg = (out / "phylogenetic_block_tree.svg").read_text()
+        assert all(color in svg for color in ["#be5a27", "#6f4896", "#f1ecf7"])
 
 
 @pytest.mark.parametrize("newick,first_pair", [

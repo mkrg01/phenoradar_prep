@@ -203,7 +203,8 @@ def export_analysis(analysis, outdir=None):
             "reestimated": False, "pairs_reselected": False, "branches": reports,
             "sources": list(inputs.values()), "outputs": outputs,
             "implementation": [file_record(code / name) for name in [
-                "expanded_pair_clades.py", "contrast_metadata.py", "plot_contrast_tree.py", "consumer_metadata.py", "phenoradar_metadata.py", "common.py"]],
+                "expanded_pair_clades.py", "contrast_metadata.py", "plot_contrast_tree.py", "figure_colors.py",
+                "consumer_metadata.py", "phenoradar_metadata.py", "common.py"]],
         })
         os.rename(stage, out)
         return {"output": str(out), "branches": reports}

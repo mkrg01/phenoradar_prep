@@ -117,7 +117,8 @@ rule plot_contrast_tree:
         summary=f"{OUT}/{{contrast_branch}}/summary.json",
         samples=f"{META}/samples.tsv",
         code=f"{SCRIPTS}/plot_contrast_tree.py",
-        helpers=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/phylogeny_outgroup.py", f"{SCRIPTS}/sample_identity.py", f"{SCRIPTS}/expanded_pair_clades.py", f"{SCRIPTS}/contrast_metadata.py"]
+        helpers=[f"{SCRIPTS}/{name}.py" for name in ["common", "phylogeny_outgroup", "sample_identity",
+                                                   "expanded_pair_clades", "contrast_metadata", "figure_colors"]]
     output:
         pdf=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.pdf",
         svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.svg",
@@ -142,7 +143,8 @@ rule plot_expanded_pair_tree:
         summary=f"{OUT}/{{contrast_branch}}/summary.json",
         samples=f"{META}/samples.tsv",
         code=f"{SCRIPTS}/plot_contrast_tree.py",
-        helpers=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/expanded_pair_clades.py", f"{SCRIPTS}/contrast_metadata.py"]
+        helpers=[f"{SCRIPTS}/{name}.py" for name in ["common", "expanded_pair_clades",
+                                                   "contrast_metadata", "figure_colors"]]
     output:
         pdf=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree.pdf", svg=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree.svg",
         id_pdf=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree_id.pdf", id_svg=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree_id.svg"

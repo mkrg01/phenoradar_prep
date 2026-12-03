@@ -8,13 +8,14 @@ import math
 from pathlib import Path
 
 from common import atomic_writer, read_tsv, write_tsv
+from figure_colors import BINARY_TRAIT_COLORS, MISSING_TRAIT_COLOR, MISSING_TRAIT_EDGE_COLOR
 from infer_phylogeny import read_tree
 from sample_identity import species_id
 from species_traits import read_species_traits
 from taxonomy_check import Taxonomy, load_samples
 
 
-TRAIT_COLORS = {"0": "#888888", "1": "#006C4D", "": "#EAEAEA"}
+TRAIT_COLORS = {**BINARY_TRAIT_COLORS, "": MISSING_TRAIT_COLOR}
 TRAIT_LABELS = {"0": "0", "1": "1", "": "Missing"}
 TIP_FIELDS = ["plot_row", "species", "scientific_name", "taxid", "order", "family",
               "trait", "trait_state", "trait_label"]
@@ -172,7 +173,8 @@ def draw(internal, terminal, root_age, rows, trait, outdir):
                                       style="italic", va="center")
 
             counts = Counter(row["trait_state"] for row in rows)
-            handles = [Patch(facecolor=color, edgecolor="#A5A5A5", linewidth=0.35, label=TRAIT_LABELS[state])
+            handles = [Patch(facecolor=color, edgecolor=MISSING_TRAIT_EDGE_COLOR if state == "" else "none",
+                             linewidth=0.6, label=TRAIT_LABELS[state])
                        for state, color in TRAIT_COLORS.items() if counts[state]]
             fig.legend(handles=handles, ncol=len(handles), frameon=False,
                        loc="lower right", bbox_to_anchor=(0.976, 0.12 / height), borderaxespad=0,

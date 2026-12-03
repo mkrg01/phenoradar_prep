@@ -13,14 +13,14 @@ from plot_contrast_tree import paired_clades, plot, tip_identity, use_dated_leng
 
 
 @pytest.mark.parametrize("trait,states,state_order,expected_colors", [
-    ("C4", ["0", "1"], None, ["#595959", "#009e73"]),
-    ("carnivory", ["0", "1"], None, ["#595959", "#009e73"]),
-    ("carnivory", ["1"], None, ["#009e73"]),
-    ("habit", ["herbaceous", "woody"], ["herbaceous", "woody"], ["#595959", "#009e73"]),
-    ("habit", ["woody"], ["herbaceous", "woody"], ["#009e73"]),
+    ("C4", ["0", "1"], None, ["#293449", "#00865f"]),
+    ("carnivory", ["0", "1"], None, ["#293449", "#00865f"]),
+    ("carnivory", ["1"], None, ["#00865f"]),
+    ("habit", ["herbaceous", "woody"], ["herbaceous", "woody"], ["#293449", "#00865f"]),
+    ("habit", ["woody"], ["herbaceous", "woody"], ["#00865f"]),
     ("A long descriptive trait name " * 4,
      ["absence of the focal phenotype " * 4, "presence of the focal phenotype " * 4],
-     None, ["#595959", "#009e73"]),
+     None, ["#293449", "#00865f"]),
 ])
 def test_trait_legend_matches_tip_colors_and_fits_above_labels(
         tmp_path, monkeypatch, trait, states, state_order, expected_colors):
@@ -164,9 +164,9 @@ def test_publication_and_id_labels_keep_accessions_upright_and_color_only_pair_c
                 assert suffixes[0].get_text() == " (n = 7; run = SRR_A_01; clade = 1; pair = 9)"
                 assert suffixes[2].get_text() == " (n = 1; run = SRR_C_01; clade = 3; pair = -)"
                 assert suffixes[3].get_text() == " (n = 1; run = SRR_D_01; clade = 4; pair = -)"
-            red = [line for line in ax.lines if to_hex(line.get_color()) == "#c62828"]
-            assert len(red) == 3  # Two descendant edges and their joining vertical line.
-            assert all(max(line.get_ydata()) < 70 for line in red)
+            pair_lines = [line for line in ax.lines if to_hex(line.get_color()) == "#be5a27"]
+            assert len(pair_lines) == 3  # Two descendant edges and their joining vertical line.
+            assert all(max(line.get_ydata()) < 70 for line in pair_lines)
             for text in texts:
                 bounds = text.get_window_extent()
                 assert bounds.x0 >= 0 and bounds.x1 <= figure.bbox.x1

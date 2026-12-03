@@ -84,9 +84,9 @@ Under `results/<build>/downstream/<analysis>/phylogeny/<tree>/contrast/`:
 | `phylogenetic_blocks.tsv` | Anchoring pairs, block membership counts, and both trait-state counts |
 | `trait_clade_tree.nwk`, `.all.tsv`, `.sampled.tsv` | One display tip per trait clade, plus full and sampled membership tables |
 | `contrastive.nwk`, `.all.tsv`, `.sampled.tsv` | Representative views of pair candidates, including unresolved candidates |
-| `contrast_pair_tree.pdf`, `.svg` | Publication view with scientific names, trait-clade species counts, and red pair clades |
+| `contrast_pair_tree.pdf`, `.svg` | Publication view with scientific names, trait-clade species counts, and orange pair clades |
 | `contrast_pair_tree_id.pdf`, `.svg` | Same tree with run, trait-clade, and pair IDs in tip labels |
-| `phylogenetic_block_tree.pdf`, `.svg` | Same tree with block shading and blue block branches; pair branches remain red |
+| `phylogenetic_block_tree.pdf`, `.svg` | Same tree with light violet block shading and violet block branches |
 | `phylogenetic_block_tree_id.pdf`, `.svg` | Block view with run, trait-clade, pair, and block IDs |
 | `summary.json` | Counts, settings, and provenance |
 
@@ -95,10 +95,9 @@ The `all` target joins these pair assignments to the cohort's traits and taxonom
 When several tree branches are selected, each has a separate pair-ID column in
 that table. See [input metadata](phenoradar_inputs.md#input-files).
 
-Figures show the configured trait states and biological species counts per
-trait clade. Use the ID views to trace display samples, clades, pairs, and blocks
-back to sample records. Red branches mark pairs; the block views also mark the
-larger clades.
+Tip markers are dark blue for trait state 0 and green for state 1. Orange branches
+mark contrast pairs, and violet branches mark the rest of each phylogenetic block.
+Use the ID views to trace display samples, clades, pairs, and blocks back to sample records.
 
 When a dated tree is available for the same inference branch, both plot types
 use its branch lengths and show an age axis in Ma. With `phylogeny.dating.enabled`

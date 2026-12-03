@@ -408,7 +408,7 @@ rule plot_dated_species_tree:
         code=f"{SCRIPTS}/plot_dated_tree.py",
         helpers=[f"{SCRIPTS}/{name}.py" for name in
                  ["common", "infer_phylogeny", "sample_identity", "species_traits", "taxonomy_check",
-                  "busco_phylogeny", "phylogeny_outgroup"]]
+                  "busco_phylogeny", "phylogeny_outgroup", "figure_colors"]]
     output:
         pdf=f"{PHYLO_RUN}/dating/species_tree.dated.pdf",
         svg=f"{PHYLO_RUN}/dating/species_tree.dated.svg",
