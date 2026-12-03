@@ -100,6 +100,12 @@ trait clade. Use the ID views to trace display samples, clades, pairs, and block
 back to sample records. Red branches mark pairs; the block views also mark the
 larger clades.
 
+When a dated tree is available for the same inference branch, both plot types
+use its branch lengths and show an age axis in Ma. With `phylogeny.dating.enabled`
+set to `true`, plotting waits for that branch's dating output. The selected
+representatives, their order, and pair and block memberships come from the
+molecular analysis. Branches without a dated tree show substitutions per site.
+
 Pair IDs describe sampled contrasts. Inferring the number of evolutionary
 origins requires a separate analysis. Pair selection uses topology and trait
 states without a branch-support cutoff. On the representative tree, members

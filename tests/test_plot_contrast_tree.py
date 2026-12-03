@@ -9,7 +9,7 @@ from matplotlib.figure import Figure
 import pytest
 
 from common import write_json, write_tsv
-from plot_contrast_tree import paired_clades, plot, tip_identity
+from plot_contrast_tree import paired_clades, plot, tip_identity, use_dated_lengths
 
 
 @pytest.mark.parametrize("trait,states,state_order,expected_colors", [
@@ -85,6 +85,48 @@ def test_empty_tree_reports_configured_trait(tmp_path):
         assert "No species with observed carnivory" in (tmp_path / f"{stem}.svg").read_text()
         assert (tmp_path / f"{stem}.pdf").read_bytes().startswith(b"%PDF")
     assert json.loads(summary.read_text())["state_order"] == ["0", "1"]
+
+
+def test_dated_figures_keep_representatives_and_draw_in_millions_of_years(tmp_path):
+    from ete4 import Tree
+
+    tree = tmp_path / "tree.nwk"
+    tree.write_text("((A:3,B:4):2,(C:2,D:3):1);")
+    dated = tmp_path / "dated.nwk"
+    dated.write_text("((D:4,C:4):6,((B:2,A:2):8,X:10):0);")
+    summary = tmp_path / "summary.json"
+    write_json(summary, {"trait": "C4", "summary_species": 4, "pair_ids_follow_tree": True})
+    metadata = tmp_path / "metadata.tsv"
+    write_tsv(metadata, ["species", "is_representative", "C4", "n_species_in_trait_clade"],
+              [dict(species=name, is_representative="1" if name != "X" else "0", C4=str(i % 2),
+                    n_species_in_trait_clade="1") for i, name in enumerate("ABCDX")])
+    expected = Tree(tree.read_text(), parser=0)
+    use_dated_lengths(expected, dated)
+    assert [(tip.name, tip.dist) for tip in expected.leaves()] == [("A", 2), ("B", 2), ("C", 4), ("D", 4)]
+    assert all(expected.get_distance(expected, tip) == 10 for tip in expected.leaves())
+    for expanded, stem in [(False, "contrast_pair_tree"), (True, "phylogenetic_block_tree")]:
+        plot(tree, metadata, summary, tmp_path, expanded=expanded, dated_tree=dated)
+        for suffix in ["", "_id"]:
+            svg = (tmp_path / f"{stem}{suffix}.svg").read_text()
+            assert "Age (Ma)" in svg
+            assert "substitutions per site" not in svg
+            assert ">X<" not in svg
+    assert tree.read_text() == "((A:3,B:4):2,(C:2,D:3):1);"
+
+
+@pytest.mark.parametrize("dated_text,message", [
+    ("((A:1,B:1):1,C:2);", "every display representative"),
+    ("((A:1,C:1):1,(B:1,D:1):1);", "different rooted topologies"),
+    ("((A:2,B:1):1,(C:1,D:1):1);", "ultrametric"),
+])
+def test_incompatible_dated_tree_is_rejected(tmp_path, dated_text, message):
+    from ete4 import Tree
+
+    dated = tmp_path / "dated.nwk"
+    dated.write_text(dated_text)
+    tree = Tree("((A:1,B:1):1,(C:1,D:1):1);", parser=0)
+    with pytest.raises(ValueError, match=message):
+        use_dated_lengths(tree, dated)
 
 
 def test_publication_and_id_labels_keep_accessions_upright_and_color_only_pair_clades(tmp_path, monkeypatch):

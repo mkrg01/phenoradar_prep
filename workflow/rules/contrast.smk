@@ -98,10 +98,21 @@ if "representatives" in PHY["trees"]:
                 "--outgroup-file {input.outgroup:q} --outdir {params.outdir:q} --seed {params.seed} > {log:q} 2>&1"
 
 
+def contrast_plot_dated_tree(wc):
+    branch = wc.contrast_branch.removesuffix("/contrast")
+    dated = f"{OUT}/{branch}/dating/species_tree.dated.nwk"
+    return [dated] if Path(dated).is_file() or re.fullmatch(DATING_BRANCH_PATTERN, branch) else []
+
+
+def contrast_plot_dating_flag(wc, input):
+    return "--dated-tree" if input.dated else ""
+
+
 rule plot_contrast_tree:
     wildcard_constraints: contrast_branch=CONTRAST_BRANCH_PATTERN
     input:
         tree=f"{OUT}/{{contrast_branch}}/{TRAIT_CLADE_TREE}.nwk",
+        dated=contrast_plot_dated_tree,
         metadata=f"{OUT}/{{contrast_branch}}/species_metadata.tsv",
         summary=f"{OUT}/{{contrast_branch}}/summary.json",
         samples=f"{META}/samples.tsv",
@@ -112,19 +123,21 @@ rule plot_contrast_tree:
         svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.svg",
         id_pdf=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}_id.pdf",
         id_svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}_id.svg"
-    params: outdir=f"{OUT}/{{contrast_branch}}"
+    params: outdir=f"{OUT}/{{contrast_branch}}", dating_flag=contrast_plot_dating_flag
     conda: "../envs/dating.yaml"
     resources: mem_mb=4000
     log: f"{LOG}/{{contrast_branch}}/plot.log"
     shell:
         "{PYTHON:q} {input.code:q} --tree {input.tree:q} --metadata {input.metadata:q} "
-        "--summary {input.summary:q} --samples {input.samples:q} --outdir {params.outdir:q} > {log:q} 2>&1"
+        "--summary {input.summary:q} --samples {input.samples:q} {params.dating_flag} {input.dated:q} "
+        "--outdir {params.outdir:q} > {log:q} 2>&1"
 
 
 rule plot_expanded_pair_tree:
     wildcard_constraints: contrast_branch=CONTRAST_BRANCH_PATTERN
     input:
         tree=f"{OUT}/{{contrast_branch}}/{TRAIT_CLADE_TREE}.nwk",
+        dated=contrast_plot_dated_tree,
         metadata=f"{OUT}/{{contrast_branch}}/species_metadata.tsv",
         summary=f"{OUT}/{{contrast_branch}}/summary.json",
         samples=f"{META}/samples.tsv",
@@ -133,13 +146,14 @@ rule plot_expanded_pair_tree:
     output:
         pdf=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree.pdf", svg=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree.svg",
         id_pdf=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree_id.pdf", id_svg=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree_id.svg"
-    params: outdir=f"{OUT}/{{contrast_branch}}"
+    params: outdir=f"{OUT}/{{contrast_branch}}", dating_flag=contrast_plot_dating_flag
     conda: "../envs/dating.yaml"
     resources: mem_mb=4000
     log: f"{LOG}/{{contrast_branch}}/expanded_plot.log"
     shell:
         "{PYTHON:q} {input.code:q} --tree {input.tree:q} --metadata {input.metadata:q} "
-        "--summary {input.summary:q} --samples {input.samples:q} --expanded --outdir {params.outdir:q} > {log:q} 2>&1"
+        "--summary {input.summary:q} --samples {input.samples:q} {params.dating_flag} {input.dated:q} "
+        "--expanded --outdir {params.outdir:q} > {log:q} 2>&1"
 
 
 rule identify_phylogeny_contrast_pairs:

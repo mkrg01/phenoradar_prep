@@ -42,7 +42,54 @@ def paired_clades(phy, rows):
     return clades
 
 
-def plot(tree, metadata, summary, outdir, samples=None, expanded=False):
+def use_dated_lengths(phy, path):
+    """Use the dated tree's lengths on the existing rooted display topology."""
+    from ete4 import Tree
+
+    dated = Tree(Path(path).read_text(), parser=1)
+    names = set(phy.leaf_names())
+    available = list(dated.leaf_names())
+    if len(set(available)) != len(available) or not names <= set(available):
+        raise ValueError("dated tree must contain every display representative exactly once")
+    if any(node.dist is None or not math.isfinite(node.dist) or node.dist < 0
+           for node in dated.descendants()):
+        raise ValueError("dated tree requires finite nonnegative branch lengths")
+    dated.prune(sorted(names), preserve_branch_length=True)
+
+    # Match rooted clades independently of child order or internal node labels.
+    index = {}
+    def clades(tree):
+        keys = {}
+        for node in tree.traverse("postorder"):
+            key = node.name if node.is_leaf else tuple(sorted(keys[child] for child in node.children))
+            keys[node] = index.setdefault(key, len(index))
+        return {key: node for node, key in keys.items()}
+
+    display, times = clades(phy), clades(dated)
+    if display.keys() != times.keys():
+        raise ValueError("dated tree and representative tree have different rooted topologies")
+    heights = [dated.get_distance(dated, tip) for tip in dated.leaves()]
+    # treePL writes branch lengths to six decimal places.
+    if max(heights) - min(heights) > len(available) * 1.00001e-6:
+        raise ValueError("dated tree requires ultrametric branch lengths")
+    for key, node in display.items():
+        if not node.is_root:
+            node.dist = times[key].dist
+
+
+def draw_time_axis(ax, left, width, age):
+    from matplotlib.ticker import MaxNLocator
+
+    ax.plot([left, left + width], [22, 22], color="#202020", linewidth=0.7)
+    for tick in MaxNLocator(nbins=6, steps=[1, 2, 5, 10]).tick_values(0, age):
+        if 0 <= tick <= age:
+            position = left + (1 - tick / age) * width
+            ax.plot([position, position], [19, 22], color="#202020", linewidth=0.7)
+            ax.text(position, 16, f"{tick:g}", ha="center", va="top", fontsize=7)
+    ax.text(left + width / 2, 3, "Age (Ma)", ha="center", va="bottom", fontsize=7)
+
+
+def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tree=None):
     """Publication and ID phylograms, sharing topology, counts and pair colors."""
     import matplotlib
     matplotlib.use("Agg")
@@ -80,6 +127,8 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False):
     tips = list(phy.leaves())
     if set(phy.leaf_names()) != set(rows):
         raise ValueError("plot labels differ from summary tree")
+    if dated_tree:
+        use_dated_lengths(phy, dated_tree)
     clades = paired_clades(phy, rows)
     paired_nodes = {node for root in clades for node in root.traverse()}
     paired_edges = {node for root in clades for node in root.descendants()}
@@ -193,7 +242,9 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False):
                                      bbox_to_anchor=(margin, height - margin - 32),
                                      bbox_transform=ax.transData, frameon=False, borderaxespad=0,
                                      handlelength=1.2, handletextpad=0.6))
-            if maximum > 0:
+            if maximum > 0 and dated_tree:
+                draw_time_axis(ax, margin, tree_width, maximum)
+            elif maximum > 0:
                 target = maximum / 5
                 magnitude = 10 ** math.floor(math.log10(target))
                 scale = max(value * magnitude for value in [1, 2, 5] if value * magnitude <= target)
@@ -214,4 +265,5 @@ if __name__ == "__main__":
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--samples", help="Sample manifest with explicit scientific_name and run columns")
     parser.add_argument("--expanded", action="store_true", help="Draw separate expanded-pair clade figures")
+    parser.add_argument("--dated-tree", help="Use a matching dated species tree for plotted branch lengths")
     plot(**vars(parser.parse_args()))

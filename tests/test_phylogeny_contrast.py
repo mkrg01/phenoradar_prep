@@ -386,4 +386,11 @@ def test_missing_id_figure_runs_only_plot_rule_on_frozen_inputs(molecular_snapsh
     (out / "phylogenetic_block_tree_id.svg").unlink()
     assert "plot_expanded_pair_tree" in run()
     assert (out / "phylogenetic_block_tree_id.svg").is_file()
+    assert "substitutions per site" in (out / "contrast_pair_tree.svg").read_text()
+    dated = target / "phylogeny/all/dating/species_tree.dated.nwk"
+    dated.parent.mkdir()
+    dated.write_text("(O:6,(((A:1,A2:1):1,B:2):3,(C:4,(D:1,E:1):3):1,U:5):1);\n")
+    run()
+    for stem in ["contrast_pair_tree", "contrast_pair_tree_id", "phylogenetic_block_tree", "phylogenetic_block_tree_id"]:
+        assert "Age (Ma)" in (out / f"{stem}.svg").read_text()
     assert {path: state(target)[path] for path in before} == before

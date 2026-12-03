@@ -183,8 +183,10 @@ def export_analysis(analysis, outdir=None):
             write_tsv(target / "phylogenetic_blocks.tsv", TABLE_FIELDS, clades)
             write_json(target / "summary.json", {**summary, **report})
             validate_result(target, trait)
+            dated = original.parent / "dating/species_tree.dated.nwk"
             plot(target_tree, target / "species_metadata.tsv", target / "summary.json",
-                 target, samples=stage / "metadata/samples.tsv", expanded=True)
+                 target, samples=stage / "metadata/samples.tsv", expanded=True,
+                 dated_tree=consume(dated) if dated.is_file() else None)
             pair_tables[branch] = target / "species_metadata.tsv"
             reports[branch] = report
         create(stage / "metadata/species_metadata_base.tsv", stage / "metadata/species_metadata_base.tsv",

@@ -212,6 +212,9 @@ def discover(source, traits=None):
         sections[f"{branch}_contrast"] = {"status": "ready" if not missing else "incomplete" if present else "absent",
                                            "missing": missing}
         files.update(source / p for p in required if (source / p).is_file())
+        dated = source / branch / "dating/species_tree.dated.nwk"
+        if dated.is_file():
+            files.add(dated)
     return {"sections": sections, "files": sorted(str(p.resolve()) for p in files)}
 
 
@@ -543,8 +546,11 @@ def export_contrast(job, branch, trait, seed):
                        out, trait=trait, seed=seed, exclude_species=sorted(job.excluded),
                        trait_labels=labels)
     clade_tree = out / f"{TRAIT_CLADE_TREE}.nwk"
-    plot(clade_tree, out / "species_metadata.tsv", out / "summary.json", out, samples=samples)
-    plot(clade_tree, out / "species_metadata.tsv", out / "summary.json", out, samples=samples, expanded=True)
+    dated = job.source / branch / "dating/species_tree.dated.nwk"
+    dated_tree = job.input(dated) if dated.is_file() else None
+    plot(clade_tree, out / "species_metadata.tsv", out / "summary.json", out, samples=samples, dated_tree=dated_tree)
+    plot(clade_tree, out / "species_metadata.tsv", out / "summary.json", out, samples=samples,
+         expanded=True, dated_tree=dated_tree)
     job.counts[f"{branch}_contrast"] = {k: report[k] for k in
                                        ["source_species", "retained_species", "observed_species", "contrast_pairs"]}
 
