@@ -143,6 +143,7 @@ def test_tree_labels_keep_accessions_upright_and_label_each_group_once(
     tree.write_text("((sample_A:1,sample_B:1):1,(sample_C:1,sample_D:1):1);")
     metadata, samples, summary = [tmp_path / name for name in ["metadata.tsv", "samples.tsv", "summary.json"]]
     names = ["Cyperus fuscus", "Cyperus esculentus", "Panicum miliaceum", "Panicum miliaceum"]
+    endings = [")", ")", "; run = SRR_C_01)", "; run = SRR_D_01)"]
     write_tsv(samples, ["species", "scientific_name", "run"],
               [dict(species=f"sample_{tip}", scientific_name=name, run=f"SRR_{tip}_01")
                for tip, name in zip("ABCD", names)])
@@ -176,9 +177,7 @@ def test_tree_labels_keep_accessions_upright_and_label_each_group_once(
             assert labels[0].get_window_extent().x0 > max(text.get_window_extent().x1 for text in suffixes)
             assert labels[0].get_position()[1] == (63.5 if expanded else 50.5)
             assert not {"Species", "n", "Group", "Pair"} & {text.get_text() for text in texts}
-            assert [text.get_text() for text in suffixes] == [
-                ")", ")", "; run = SRR_C_01)", "; run = SRR_D_01)",
-            ]
+            assert [text.get_text() for text in suffixes] == endings
             tree_lines = [line for line in ax.lines if len(line.get_xdata()) == 2]
             pair_lines = [line for line in tree_lines if to_hex(line.get_color()) == "#be5a27"]
             assert len(pair_lines) == 3  # Two descendant edges and their joining vertical line.
@@ -195,9 +194,22 @@ def test_tree_labels_keep_accessions_upright_and_label_each_group_once(
     plot(tree, metadata, summary, tmp_path, samples=samples, expanded=expanded)
     assert figures == [True]
     stem = "phylogenetic_block_tree" if expanded else "contrast_pair_tree"
-    svg = (tmp_path / f"{stem}_circular.svg").read_text()
-    assert svg.count(f">{group_label}<") == 1
-    assert "substitutions per site" in svg and "Age (Ma)" not in svg
+    ns = "{http://www.w3.org/2000/svg}"
+    for layout in ("", "_circular"):
+        svg = (tmp_path / f"{stem}{layout}.svg").read_text()
+        assert svg.count(f">{group_label}<") == 1
+        assert "substitutions per site" in svg and "Age (Ma)" not in svg
+        root = ET.fromstring(svg)
+        labels = [label for label in root.iter(ns + "text") if (label.text or "").startswith("Clade ")]
+        assert len(labels) == len(names)
+        assert sum("text-anchor: end" in label.get("style") for label in labels) == (2 if layout else 0)
+        for label, name, ending in zip(labels, names, endings, strict=True):
+            species, = label.findall(ns + "tspan")
+            assert label.text.endswith("; ")
+            assert label.get("{http://www.w3.org/XML/1998/namespace}space") == "preserve"
+            assert species.text == name and species.get("font-style") == "italic"
+            assert species.tail == ending and "font-style: italic" not in label.get("style")
+            assert "x" not in species.attrib and "y" not in species.attrib
     assert {path: path.read_bytes() for path in original} == original
 
 

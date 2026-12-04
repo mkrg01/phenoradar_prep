@@ -2,9 +2,11 @@
 """Draw compressed contrast trees without rerunning selection or inference."""
 import argparse
 from collections import defaultdict
+from io import BytesIO
 import json
 import math
 from pathlib import Path
+from xml.dom import XML_NAMESPACE, minidom
 
 from common import read_tsv
 from contrast_metadata import CIRCULAR_SUFFIX, CONTRAST_PAIR_TREE, PHYLOGENETIC_BLOCK_TREE, canonical_rows
@@ -13,7 +15,7 @@ from figure_colors import (
     BINARY_TRAIT_COLORS, CONTRAST_PAIR_COLOR, PHYLOGENETIC_BLOCK_BACKGROUND,
     PHYLOGENETIC_BLOCK_COLOR,
 )
-from plot_circular_contrast_tree import LABEL_SIZE, draw_circular_tree, substitution_scale
+from plot_circular_contrast_tree import LABEL_SIZE, TIP_LABEL_ID, draw_circular_tree, substitution_scale
 from sample_identity import species_id
 
 
@@ -96,12 +98,42 @@ def draw_time_axis(ax, left, width, age):
     ax.text(left + width / 2, 3, "Age (Ma)", ha="center", va="bottom", fontsize=7)
 
 
+def save_tree_svg(fig, path):
+    """Let the viewer lay out each editable label using the font it renders."""
+    with BytesIO() as svg:
+        fig.savefig(svg, format="svg")
+        document = minidom.parseString(svg.getvalue())
+    labels = defaultdict(list)
+    for group in document.getElementsByTagName("g"):
+        group_id = group.getAttribute("id")
+        if group_id.startswith(TIP_LABEL_ID):
+            labels[group_id.rsplit("_", 1)[0]].append(group)
+    for label_id, (prefix, species, suffix) in labels.items():
+        text = prefix.getElementsByTagName("text")[0]
+        text.setAttributeNS(XML_NAMESPACE, "xml:space", "preserve")
+        name = species.getElementsByTagName("text")[0]
+        ending = suffix.getElementsByTagName("text")[0]
+        if "text-anchor: end" in ending.getAttribute("style"):
+            for attr in ("style", "x", "y", "transform"):
+                text.setAttribute(attr, ending.getAttribute(attr))
+        span = document.createElementNS(text.namespaceURI, "tspan")
+        if "font-style: italic" in name.getAttribute("style"):
+            span.setAttribute("font-style", "italic")
+        span.appendChild(name.firstChild)
+        text.appendChild(span)
+        text.appendChild(ending.firstChild)
+        for group in (species, suffix):
+            group.parentNode.removeChild(group)
+        prefix.setAttribute("id", label_id)
+    path.write_bytes(document.toxml(encoding="utf-8"))
+
+
 def save_tree_figure(fig, outdir, stem):
     """Retire the old detailed filenames after saving both replacement formats."""
     output = Path(outdir)
     output.mkdir(parents=True, exist_ok=True)
-    for extension in ("pdf", "svg"):
-        fig.savefig(output / f"{stem}.{extension}")
+    fig.savefig(output / f"{stem}.pdf")
+    save_tree_svg(fig, output / f"{stem}.svg")
     for extension in ("pdf", "svg"):
         (output / f"{stem}_id.{extension}").unlink(missing_ok=True)
 
@@ -264,15 +296,16 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
             for child in node.children:
                 ax.plot([x[node], x[child]], [y[child]] * 2,
                         color=branch_color(child, paired_edges, expanded_edges), linewidth=0.7)
-        for node in tips:
+        for tip_index, node in enumerate(tips):
             row = rows[node.name]
             ax.plot([x[node] + 3, name_x - 4], [y[node]] * 2, color="#BBBBBB",
                     linewidth=0.4, linestyle=(0, (1.5, 2)), zorder=1)
             ax.scatter(x[node], y[node], color=colors[row[info["trait"]]], s=14,
                        edgecolors="white", linewidths=0.3, zorder=3)
             position = name_x
-            for part, font, part_width in tip_labels[node]:
-                ax.text(position, y[node], part, fontproperties=font, va="center", color="#202020")
+            for part_index, (part, font, part_width) in enumerate(tip_labels[node]):
+                ax.text(position, y[node], part, fontproperties=font, va="center", color="#202020",
+                        gid=f"{TIP_LABEL_ID}{tip_index}_{part_index}")
                 position += part_width
         ax.legend(handles=[Line2D([], [], color=colors[s], marker="o", markersize=4,
                                 linestyle="", label=labels[s]) for s in states],

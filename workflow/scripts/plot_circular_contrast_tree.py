@@ -8,6 +8,7 @@ INK = "#202020"
 AGE_AXIS_Y = 4
 AGE_LABEL_Y = 7.8
 LABEL_SIZE = 7.4
+TIP_LABEL_ID = "trait_clade_label_"
 
 
 def polar(radius, angle):
@@ -122,21 +123,28 @@ def draw_circular_tree(tree, distance, tip_labels, tip_colors, groups, group_col
             for child in node.children:
                 radial_line(radius[node], radius[child], angle[child], color=branch_colors[1][child],
                             linewidth=0.62, gid="horizontal_tip_branch" if child is tips[-1] else None)
-    for tip in tips:
+    for tip_index, tip in enumerate(tips):
         a = angle[tip]
         radial_line(radius[tip] + 1, tip_radius - 3, a, color="#B4B4B4",
                     linewidth=0.4, linestyle=(0, (1.5, 2)))
         rotation = upright(a)
-        dx, dy = polar(1, math.radians(rotation))
+        heading = math.radians(rotation)
+        dx, dy = polar(1, heading)
         x, y = polar(tip_radius, a)
         parts = tip_labels[tip]
-        if math.cos(a) < 0:
+        faces_left = math.cos(a - heading) < 0
+        if faces_left:
             width = sum(width for _, _, width in parts)
             x, y = x - dx * width, y - dy * width
-        for part, font, width in parts:
-            ax.text(x, y, part, fontproperties=font, va="center", color=tip_colors[tip],
-                    rotation=rotation, rotation_mode="anchor")
-            x, y = x + dx * width, y + dy * width
+        for part_index, (part, font, width) in enumerate(parts):
+            next_x, next_y = x + dx * width, y + dy * width
+            # Keep the end of a left-facing label anchored next to its tip.
+            align_end = faces_left and part_index == len(parts) - 1
+            position = (next_x, next_y) if align_end else (x, y)
+            ax.text(*position, part, fontproperties=font, va="center", color=tip_colors[tip],
+                    ha="right" if align_end else "left",
+                    rotation=rotation, rotation_mode="anchor", gid=f"{TIP_LABEL_ID}{tip_index}_{part_index}")
+            x, y = next_x, next_y
     if maximum > 0:
         draw_scale(ax, inner, outer, maximum, dated)
     legend = ax.legend(handles=handles, loc="upper center", bbox_to_anchor=(0, -limit - 2),
