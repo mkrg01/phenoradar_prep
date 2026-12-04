@@ -86,6 +86,8 @@ Under `results/<build>/downstream/<analysis>/phylogeny/<tree>/contrast/`:
 | `contrastive.nwk`, `.all.tsv`, `.sampled.tsv` | Representative views of pair candidates, including unresolved candidates |
 | `contrast_pair_tree.pdf`, `.svg` | Representative tree with each orange contrast pair labeled at right |
 | `phylogenetic_block_tree.pdf`, `.svg` | Representative tree with violet block shading and each block labeled at right |
+| `contrast_pair_tree_circular.pdf`, `.svg` | Circular view of the same contrast pairs with trait-colored tip names |
+| `phylogenetic_block_tree_circular.pdf`, `.svg` | Circular view of the same blocks with trait-colored tip names |
 | `summary.json` | Counts, settings, and provenance |
 
 For PhenoRadar input, use `metadata/species_metadata.tsv` at the analysis root.
@@ -99,6 +101,8 @@ Each right-hand bracket spans the displayed tips for its pair or block. A tip
 label starts with its trait-clade ID and shows `n`, the number of distinct species
 in the clade, followed by its representative species in italics. For species with
 more than one run, the tip also identifies the displayed run.
+The circular views place the topmost representative of the rectangular tree
+horizontally, with the scale above its branch and an opening of at least 8°.
 
 When a dated tree is available for the same inference branch, both plot types
 use its branch lengths and show an age axis in Ma. With `phylogeny.dating.enabled`

@@ -1,5 +1,6 @@
 """Trait legends preserve labels, colors, and layout across contrast subsets."""
 import json
+import xml.etree.ElementTree as ET
 
 import matplotlib
 matplotlib.use("Agg")
@@ -42,7 +43,7 @@ def test_trait_legend_matches_tip_colors_and_fits_above_labels(
 
     def check_and_close(figure=None):
         try:
-            if isinstance(figure, Figure):
+            if isinstance(figure, Figure) and figure.axes[0].get_aspect() == "auto":
                 figure.canvas.draw()
                 ax = figure.axes[0]
                 legend = ax.get_legend()
@@ -82,6 +83,7 @@ def test_empty_tree_reports_configured_trait(tmp_path):
     plot(tree, metadata, summary, tmp_path)
     assert "No species with observed carnivory" in (tmp_path / "contrast_pair_tree.svg").read_text()
     assert (tmp_path / "contrast_pair_tree.pdf").read_bytes().startswith(b"%PDF")
+    assert "No species with observed carnivory" in (tmp_path / "contrast_pair_tree_circular.svg").read_text()
     assert json.loads(summary.read_text())["state_order"] == ["0", "1"]
 
 
@@ -104,10 +106,18 @@ def test_dated_figures_keep_representatives_and_draw_in_millions_of_years(tmp_pa
     assert all(expected.get_distance(expected, tip) == 10 for tip in expected.leaves())
     for expanded, stem in [(False, "contrast_pair_tree"), (True, "phylogenetic_block_tree")]:
         plot(tree, metadata, summary, tmp_path, expanded=expanded, dated_tree=dated)
-        svg = (tmp_path / f"{stem}.svg").read_text()
-        assert "Age (Ma)" in svg
-        assert "substitutions per site" not in svg
-        assert ">X<" not in svg
+        for suffix in ("", "_circular"):
+            svg = (tmp_path / f"{stem}{suffix}.svg").read_text()
+            assert "Age (Ma)" in svg
+            assert "substitutions per site" not in svg
+            assert ">X<" not in svg
+            assert (tmp_path / f"{stem}{suffix}.pdf").read_bytes().startswith(b"%PDF")
+        root = ET.fromstring(svg)
+        ns = "{http://www.w3.org/2000/svg}"
+        axis = root.find(f".//*[@id='circular_age_axis']/{ns}path").get("d").split()
+        branch = root.find(f".//*[@id='horizontal_tip_branch']/{ns}path").get("d").split()
+        oldest = root.find(f".//*[@id='age_tick_10']/{ns}text")
+        assert float(oldest.get("y")) < float(axis[2]) == float(axis[5]) < float(branch[2]) == float(branch[5])
     assert tree.read_text() == "((A:3,B:4):2,(C:2,D:3):1);"
 
 
@@ -149,7 +159,7 @@ def test_tree_labels_keep_accessions_upright_and_label_each_group_once(
 
     def check_and_close(figure=None):
         try:
-            if not isinstance(figure, Figure):
+            if not isinstance(figure, Figure) or figure.axes[0].get_aspect() != "auto":
                 return
             figure.canvas.draw()
             ax = figure.axes[0]
@@ -184,6 +194,10 @@ def test_tree_labels_keep_accessions_upright_and_label_each_group_once(
     monkeypatch.setattr(plt, "close", check_and_close)
     plot(tree, metadata, summary, tmp_path, samples=samples, expanded=expanded)
     assert figures == [True]
+    stem = "phylogenetic_block_tree" if expanded else "contrast_pair_tree"
+    svg = (tmp_path / f"{stem}_circular.svg").read_text()
+    assert svg.count(f">{group_label}<") == 1
+    assert "substitutions per site" in svg and "Age (Ma)" not in svg
     assert {path: path.read_bytes() for path in original} == original
 
 

@@ -8,6 +8,7 @@ import subprocess
 
 from analysis_runtime import read_state
 from common import now
+from contrast_metadata import CIRCULAR_SUFFIX, CONTRAST_PAIR_TREE, PHYLOGENETIC_BLOCK_TREE
 from layout import SEQUENCE_EXPRESSION, CONSUMER_METADATA, BASE_METADATA
 
 FAILED = {'FAILED', 'OUT_OF_MEMORY', 'TIMEOUT', 'CANCELLED', 'NODE_FAIL',
@@ -116,9 +117,10 @@ def required_outputs(pipeline, implementation=()):
                 'metadata/species_metadata.tsv', 'orthogroups/expression/tpm.tsv',
                 'orthogroups/expression/mapping_qc.tsv']
     # Frozen analyses predating this producer retain their original contract.
-    if any(Path(entry['path']).name == 'sequence_expression.py' for entry in implementation):
+    scripts = {Path(entry['path']).name for entry in implementation}
+    if 'sequence_expression.py' in scripts:
         required.append(SEQUENCE_EXPRESSION)
-    if any(Path(entry['path']).name == 'consumer_metadata.py' for entry in implementation):
+    if 'consumer_metadata.py' in scripts:
         prefix = 'filtered/' if pipeline.get('exclude_species') else ''
         required += [prefix + name for name in [BASE_METADATA, CONSUMER_METADATA,
                      str(Path(CONSUMER_METADATA).with_suffix('.json'))] if prefix + name not in required]
@@ -136,11 +138,14 @@ def required_outputs(pipeline, implementation=()):
                                ('contrast_pairs', 'contrast/summary.json')]:
             if phy.get(option, {}).get('enabled'):
                 required.append(f'{prefix}/{marker}')
-                if option == 'contrast_pairs' and any(Path(e['path']).name == 'expanded_pair_clades.py' for e in implementation):
-                    current_names = any(Path(e['path']).name == 'contrast_metadata.py' for e in implementation)
+                if option == 'contrast_pairs' and 'expanded_pair_clades.py' in scripts:
+                    current_names = 'contrast_metadata.py' in scripts
                     table = 'phylogenetic_blocks.tsv' if current_names else 'expanded_pair_clades.tsv'
-                    stem = 'phylogenetic_block_tree' if current_names else 'expanded_pair_tree'
+                    stem = PHYLOGENETIC_BLOCK_TREE if current_names else 'expanded_pair_tree'
                     required += [f'{prefix}/contrast/{name}' for name in [table, f'{stem}.pdf', f'{stem}.svg']]
+                    if 'plot_circular_contrast_tree.py' in scripts:
+                        required += [f'{prefix}/contrast/{tree}{CIRCULAR_SUFFIX}.{ext}'
+                                     for tree in (CONTRAST_PAIR_TREE, stem) for ext in ('pdf', 'svg')]
     return required
 
 

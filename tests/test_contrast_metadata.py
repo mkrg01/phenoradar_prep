@@ -35,15 +35,17 @@ def test_legacy_inputs_emit_new_names_and_old_outputs_remain_verifiable(cohort):
     expected = create(**kwargs, pair_tables={"all": paths["all"]})
     assert "phylogenetic_block_id" in expected[0]
     assert "expanded_pair_clade_id" not in expected[0]
-    # Reconstruct an earlier schema-2 output, retaining its own recorded checksum.
-    columns = ["expanded_pair_clade_id" if k == "phylogenetic_block_id" else k for k in expected[0]]
+    assert "trait_clade_id" in expected[0]
+    # Schema 2 used the old block column and did not export trait-clade IDs.
+    legacy_expected = [{k: v for k, v in row.items() if k != "trait_clade_id"} for row in expected]
+    columns = ["expanded_pair_clade_id" if k == "phylogenetic_block_id" else k for k in legacy_expected[0]]
     legacy = [{("expanded_pair_clade_id" if k == "phylogenetic_block_id" else k): v
-               for k, v in row.items()} for row in expected]
+               for k, v in row.items()} for row in legacy_expected]
     write_tsv(kwargs["output"], columns, legacy)
     info_path = kwargs["output"].with_suffix(".json")
     info = json.loads(info_path.read_text())
     info.update(schema_version=2, output=dict(file_record(kwargs["output"]), path="metadata/species_metadata.tsv"))
     write_json(info_path, info)
     before = kwargs["output"].read_bytes()
-    assert validate(kwargs["output"], "habit") == expected
+    assert validate(kwargs["output"], "habit") == legacy_expected
     assert kwargs["output"].read_bytes() == before

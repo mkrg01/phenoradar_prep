@@ -7,12 +7,13 @@ import math
 from pathlib import Path
 
 from common import read_tsv
-from contrast_metadata import CONTRAST_PAIR_TREE, canonical_rows
+from contrast_metadata import CIRCULAR_SUFFIX, CONTRAST_PAIR_TREE, PHYLOGENETIC_BLOCK_TREE, canonical_rows
 from expanded_pair_clades import COLUMN, clade_roots
 from figure_colors import (
     BINARY_TRAIT_COLORS, CONTRAST_PAIR_COLOR, PHYLOGENETIC_BLOCK_BACKGROUND,
     PHYLOGENETIC_BLOCK_COLOR,
 )
+from plot_circular_contrast_tree import LABEL_SIZE, draw_circular_tree, substitution_scale
 from sample_identity import species_id
 
 
@@ -106,7 +107,7 @@ def save_tree_figure(fig, outdir, stem):
 
 
 def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tree=None):
-    """Draw a phylogram with trait-clade IDs and pair or block labels."""
+    """Draw rectangular and circular phylograms with trait-clade and group labels."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -116,7 +117,8 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
     from matplotlib.textpath import TextToPath
     from ete4 import Tree
     info = json.loads(Path(summary).read_text())
-    stem = "phylogenetic_block_tree" if expanded else CONTRAST_PAIR_TREE
+    stem = PHYLOGENETIC_BLOCK_TREE if expanded else CONTRAST_PAIR_TREE
+    circular_stem = stem + CIRCULAR_SUFFIX
     metadata_rows = canonical_rows(read_tsv(metadata), trait_clades=True)
     rows = {r["species"]: r for r in metadata_rows if r["is_representative"] == "1"}
     if not Path(tree).read_text().strip():
@@ -128,6 +130,7 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
                 ha="center", va="center", transform=ax.transAxes)
         try:
             save_tree_figure(fig, outdir, stem)
+            save_tree_figure(fig, outdir, circular_stem)
         finally:
             plt.close(fig)
         return
@@ -185,7 +188,7 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
     text_path = TextToPath()
     def text_width(value, font):
         return text_path.get_text_width_height_descent(str(value), font, ismath=False)[0]
-    def tip_label(node):
+    def tip_label(node, upright_font, italic_font):
         row = rows[node.name]
         name, scientific, run = identities[node]
         clade = row.get("trait_clade_id") or "-"
@@ -193,9 +196,13 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
         suffix = ")"
         if len(samples_by_taxon[taxon_by_sample[node.name]]) > 1:
             suffix = f"; run = {run})" if run else f"; sample = {node.name})"
-        return ((prefix, upright), (name, italic if scientific else upright), (suffix, upright))
+        return ((prefix, upright_font), (name, italic_font if scientific else upright_font), (suffix, upright_font))
 
-    tip_labels = {node: [(part, font, text_width(part, font)) for part, font in tip_label(node)] for node in tips}
+    def measure_labels(upright_font, italic_font):
+        return {node: [(part, font, text_width(part, font))
+                       for part, font in tip_label(node, upright_font, italic_font)] for node in tips}
+
+    tip_labels = measure_labels(upright, italic)
     tip_width = max(sum(width for _, _, width in parts) for parts in tip_labels.values())
     margin, gap, row_height, legend_height = 12, 10, 13, 58
     if expanded:
@@ -217,10 +224,11 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
     group_roots = expanded_roots if expanded else clades
     group_title = "Block" if expanded else "Pair"
     group_color = PHYLOGENETIC_BLOCK_COLOR if expanded else CONTRAST_PAIR_COLOR
+    labeled_roots = {f"{group_title} {group_id}": root for group_id, root in group_roots.items()}
     groups = []
-    for group_id, root in group_roots.items():
+    for label, root in labeled_roots.items():
         positions = [y[tip] for tip in root.leaves()]
-        groups.append((f"{group_title} {group_id}", min(positions), max(positions)))
+        groups.append((label, min(positions), max(positions)))
     group_width = max((text_width(label, upright) for label, _, _ in groups), default=0)
 
     def branch_color(node, pair_marks, block_marks):
@@ -285,9 +293,7 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
         if maximum > 0 and dated_tree:
             draw_time_axis(ax, margin, tree_width, maximum)
         elif maximum > 0:
-            target = maximum / 5
-            magnitude = 10 ** math.floor(math.log10(target))
-            scale = max(value * magnitude for value in [1, 2, 5] if value * magnitude <= target)
+            scale = substitution_scale(maximum)
             end = margin + scale / maximum * tree_width
             ax.plot([margin, end], [22, 22], color="#202020", linewidth=0.7)
             for position in [margin, end]:
@@ -295,6 +301,20 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
             ax.text(margin, 9, f"{scale:g} substitutions per site", va="center", fontsize=7)
         try:
             save_tree_figure(fig, outdir, stem)
+        finally:
+            plt.close(fig)
+
+        for font in (upright, italic):
+            font.set_size(LABEL_SIZE)
+        branch_colors = [{node: branch_color(node, pair, block) for node in distance}
+                         for pair, block in [(paired_nodes, expanded_nodes), (paired_edges, expanded_edges)]]
+        tip_colors = {node: colors[rows[node.name][info["trait"]]] for node in tips}
+        trait_legend = [(f"{info['trait']} = {labels[state]}", colors[state]) for state in states]
+        fig = draw_circular_tree(phy, distance, measure_labels(upright, italic), tip_colors,
+                                 labeled_roots, group_color, branch_colors, trait_legend,
+                                 expanded=expanded, dated=bool(dated_tree))
+        try:
+            save_tree_figure(fig, outdir, circular_stem)
         finally:
             plt.close(fig)
 

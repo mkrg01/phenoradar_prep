@@ -391,15 +391,16 @@ def test_missing_figure_runs_only_plot_rule_on_frozen_inputs(molecular_snapshot,
     for stem in ["contrast_pair_tree", "phylogenetic_block_tree"]:
         for ext in ["pdf", "svg"]:
             assert (out / f"{stem}.{ext}").is_file()
+            assert (out / f"{stem}_circular.{ext}").is_file()
             assert not (out / f"{stem}_id.{ext}").exists()
     assert "run = R1, replicate_A" in (out / "contrast_pair_tree.svg").read_text()
     assert "Nothing to be done" in run()
     (out / "contrast_pair_tree.pdf").unlink()
     assert "plot_contrast_tree" in run()
     assert (out / "contrast_pair_tree.pdf").is_file()
-    (out / "phylogenetic_block_tree.svg").unlink()
+    (out / "phylogenetic_block_tree_circular.svg").unlink()
     assert "plot_expanded_pair_tree" in run()
-    assert (out / "phylogenetic_block_tree.svg").is_file()
+    assert (out / "phylogenetic_block_tree_circular.svg").is_file()
     assert "substitutions per site" in (out / "contrast_pair_tree.svg").read_text()
     dated = target / "phylogeny/all/dating/species_tree.dated.nwk"
     dated.parent.mkdir()

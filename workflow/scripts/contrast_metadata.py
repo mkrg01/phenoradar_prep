@@ -9,6 +9,8 @@ LEGACY_BLOCK_COLUMN = "expanded_pair_clade_id"
 CLADE_COLUMN = "trait_clade_id"
 TRAIT_CLADE_TREE = "trait_clade_tree"
 CONTRAST_PAIR_TREE = "contrast_pair_tree"
+PHYLOGENETIC_BLOCK_TREE = "phylogenetic_block_tree"
+CIRCULAR_SUFFIX = "_circular"
 
 
 def canonical_column(name, *, trait_clades=False):

@@ -118,10 +118,13 @@ rule plot_contrast_tree:
         samples=f"{META}/samples.tsv",
         code=f"{SCRIPTS}/plot_contrast_tree.py",
         helpers=[f"{SCRIPTS}/{name}.py" for name in ["common", "phylogeny_outgroup", "sample_identity",
-                                                   "expanded_pair_clades", "contrast_metadata", "figure_colors"]]
+                                                   "expanded_pair_clades", "contrast_metadata", "figure_colors",
+                                                   "plot_circular_contrast_tree"]]
     output:
         pdf=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.pdf",
-        svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.svg"
+        svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.svg",
+        circular_pdf=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}{CIRCULAR_SUFFIX}.pdf",
+        circular_svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}{CIRCULAR_SUFFIX}.svg"
     params: outdir=f"{OUT}/{{contrast_branch}}", dating_flag=contrast_plot_dating_flag
     conda: "../envs/dating.yaml"
     resources: mem_mb=4000
@@ -142,10 +145,12 @@ rule plot_expanded_pair_tree:
         samples=f"{META}/samples.tsv",
         code=f"{SCRIPTS}/plot_contrast_tree.py",
         helpers=[f"{SCRIPTS}/{name}.py" for name in ["common", "sample_identity", "expanded_pair_clades",
-                                                   "contrast_metadata", "figure_colors"]]
+                                                   "contrast_metadata", "figure_colors", "plot_circular_contrast_tree"]]
     output:
-        pdf=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree.pdf",
-        svg=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree.svg"
+        pdf=f"{OUT}/{{contrast_branch}}/{PHYLOGENETIC_BLOCK_TREE}.pdf",
+        svg=f"{OUT}/{{contrast_branch}}/{PHYLOGENETIC_BLOCK_TREE}.svg",
+        circular_pdf=f"{OUT}/{{contrast_branch}}/{PHYLOGENETIC_BLOCK_TREE}{CIRCULAR_SUFFIX}.pdf",
+        circular_svg=f"{OUT}/{{contrast_branch}}/{PHYLOGENETIC_BLOCK_TREE}{CIRCULAR_SUFFIX}.svg"
     params: outdir=f"{OUT}/{{contrast_branch}}", dating_flag=contrast_plot_dating_flag
     conda: "../envs/dating.yaml"
     resources: mem_mb=4000

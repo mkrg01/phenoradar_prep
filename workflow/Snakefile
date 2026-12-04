@@ -19,7 +19,7 @@ onstart:
     configure_scheduler(workflow)
 
 from common import RANDOM_SEED, existing_product
-from contrast_metadata import CONTRAST_PAIR_TREE, TRAIT_CLADE_TREE
+from contrast_metadata import CIRCULAR_SUFFIX, CONTRAST_PAIR_TREE, PHYLOGENETIC_BLOCK_TREE, TRAIT_CLADE_TREE
 from configuration import validate_keys, validate_analysis
 from layout import input_layout, run_layout
 INPUTS, BUSCO_FULL, SPECIES_LIST, FOSSIL_MAP = input_layout(config.get("input_root", "input"))
@@ -131,8 +131,9 @@ CONTRAST = f"{REPRESENTATIVES}/contrast"
 ROOTING = f"{OUT}/{ROOTING_REL}"
 CONTRAST_OUTPUTS = [
     "contrast_pairs.tsv", "species_metadata.tsv", "summary.json", f"{TRAIT_CLADE_TREE}.nwk",
-    f"{CONTRAST_PAIR_TREE}.pdf", f"{CONTRAST_PAIR_TREE}.svg", "contrastive.nwk",
-    "phylogenetic_blocks.tsv", "phylogenetic_block_tree.pdf", "phylogenetic_block_tree.svg"]
+    "contrastive.nwk", "phylogenetic_blocks.tsv",
+    *(f"{stem}{suffix}.{extension}" for stem in (CONTRAST_PAIR_TREE, PHYLOGENETIC_BLOCK_TREE)
+      for suffix in ("", CIRCULAR_SUFFIX) for extension in ("pdf", "svg"))]
 CONSUMER_METADATA_FINAL = ([f"{OUT}/filtered"] if EXCLUDE_SPECIES else
                            [f"{OUT}/{CONSUMER_METADATA}", f"{OUT}/{Path(CONSUMER_METADATA).with_suffix('.json')}"])
 
