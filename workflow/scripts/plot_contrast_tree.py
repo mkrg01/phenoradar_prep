@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Draw compressed contrast trees without rerunning selection or inference."""
 import argparse
+from collections import defaultdict
 import json
 import math
 from pathlib import Path
@@ -12,6 +13,7 @@ from figure_colors import (
     BINARY_TRAIT_COLORS, CONTRAST_PAIR_COLOR, PHYLOGENETIC_BLOCK_BACKGROUND,
     PHYLOGENETIC_BLOCK_COLOR,
 )
+from sample_identity import species_id
 
 
 def tip_identity(row, samples):
@@ -35,14 +37,14 @@ def paired_clades(phy, rows):
         pair = rows[tip.name].get("contrast_pair_id", "")
         if pair:
             pairs.setdefault(pair, []).append(tip)
-    clades = []
+    clades = {}
     for pair, tips in pairs.items():
         if len(tips) != 2:
             raise ValueError(f"contrast pair {pair} must have exactly two representative tips")
         root = phy.common_ancestor(tips)
         if set(root.leaf_names()) != {tip.name for tip in tips}:
             raise ValueError(f"contrast pair {pair} is not a summary-tree clade")
-        clades.append(root)
+        clades[pair] = root
     return clades
 
 
@@ -93,8 +95,18 @@ def draw_time_axis(ax, left, width, age):
     ax.text(left + width / 2, 3, "Age (Ma)", ha="center", va="bottom", fontsize=7)
 
 
+def save_tree_figure(fig, outdir, stem):
+    """Retire the old detailed filenames after saving both replacement formats."""
+    output = Path(outdir)
+    output.mkdir(parents=True, exist_ok=True)
+    for extension in ("pdf", "svg"):
+        fig.savefig(output / f"{stem}.{extension}")
+    for extension in ("pdf", "svg"):
+        (output / f"{stem}_id.{extension}").unlink(missing_ok=True)
+
+
 def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tree=None):
-    """Publication and ID phylograms, sharing topology, counts and pair colors."""
+    """Draw a phylogram with trait-clade IDs and pair or block labels."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -105,7 +117,6 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
     from ete4 import Tree
     info = json.loads(Path(summary).read_text())
     stem = "phylogenetic_block_tree" if expanded else CONTRAST_PAIR_TREE
-    stems = [stem, f"{stem}_id"]
     metadata_rows = canonical_rows(read_tsv(metadata), trait_clades=True)
     rows = {r["species"]: r for r in metadata_rows if r["is_representative"] == "1"}
     if not Path(tree).read_text().strip():
@@ -115,11 +126,10 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
         ax.set_axis_off()
         ax.text(0.5, 0.5, f"No species with observed {info['trait']}\n0 contrast pairs",
                 ha="center", va="center", transform=ax.transAxes)
-        Path(outdir).mkdir(parents=True, exist_ok=True)
-        for stem in stems:
-            for extension in ["pdf", "svg"]:
-                fig.savefig(Path(outdir) / f"{stem}.{extension}")
-        plt.close(fig)
+        try:
+            save_tree_figure(fig, outdir, stem)
+        finally:
+            plt.close(fig)
         return
     phy = Tree(Path(tree).read_text(), parser=0)
     if not info.get("pair_ids_follow_tree"):
@@ -134,8 +144,8 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
     if dated_tree:
         use_dated_lengths(phy, dated_tree)
     clades = paired_clades(phy, rows)
-    paired_nodes = {node for root in clades for node in root.traverse()}
-    paired_edges = {node for root in clades for node in root.descendants()}
+    paired_nodes = {node for root in clades.values() for node in root.traverse()}
+    paired_edges = {node for root in clades.values() for node in root.descendants()}
     expanded_roots = clade_roots(phy, rows) if expanded else {}
     expanded_nodes = {node for root in expanded_roots.values() for node in root.traverse()}
     expanded_edges = {node for root in expanded_roots.values() for node in root.descendants()}
@@ -143,9 +153,17 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
         expected = {tip.name: pair for pair, root in expanded_roots.items() for tip in root.leaves()}
         if any(row.get(COLUMN, "") != expected.get(name, "") for name, row in rows.items()):
             raise ValueError("expanded-pair plot assignments differ from maximal clades")
-    sample_rows = {}
+    sample_rows = defaultdict(list)
     for row in read_tsv(samples) if samples else []:
-        sample_rows.setdefault(row["species"], []).append(row)
+        sample_rows[row["species"]].append(row)
+    taxon_by_sample = {}
+    samples_by_taxon = defaultdict(set)
+    for row in metadata_rows:
+        sample = row["species"]
+        records = sample_rows.get(sample, [row])
+        taxon = species_id({**row, **records[0]})
+        taxon_by_sample[sample] = taxon
+        samples_by_taxon[taxon].update((sample, record.get("run", "")) for record in records)
     identities = {node: tip_identity(rows[node.name], sample_rows) for node in tips}
     states = sorted({r[info["trait"]] for r in rows.values()})
     state_order = info.get("state_order", sorted({r[info["trait"]] for r in metadata_rows if r[info["trait"]] != ""}))
@@ -167,24 +185,22 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
     text_path = TextToPath()
     def text_width(value, font):
         return text_path.get_text_width_height_descent(str(value), font, ismath=False)[0]
-    def suffix(node, detailed):
+    def tip_label(node):
         row = rows[node.name]
-        fields = [f"n = {row['n_species_in_trait_clade']}"]
-        if detailed:
-            run = identities[node][2]
-            fields += [f"run = {run}" if run else f"sample = {node.name}",
-                       f"clade = {row.get('trait_clade_id') or '-'}", f"pair = {row.get('contrast_pair_id') or '-'}"]
-            if expanded:
-                fields.append(f"block = {row.get(COLUMN) or '-'}")
-        return " (" + "; ".join(fields) + ")"
-    def label_width(node, detailed):
-        name, scientific, _ = identities[node]
-        return text_width(name, italic if scientific else upright) + text_width(suffix(node, detailed), upright)
+        name, scientific, run = identities[node]
+        clade = row.get("trait_clade_id") or "-"
+        prefix = f"Clade {clade} (n = {row['n_species_in_trait_clade']}; "
+        suffix = ")"
+        if len(samples_by_taxon[taxon_by_sample[node.name]]) > 1:
+            suffix = f"; run = {run})" if run else f"; sample = {node.name})"
+        return ((prefix, upright), (name, italic if scientific else upright), (suffix, upright))
+
+    tip_labels = {node: [(part, font, text_width(part, font)) for part, font in tip_label(node)] for node in tips}
+    tip_width = max(sum(width for _, _, width in parts) for parts in tip_labels.values())
     margin, gap, row_height, legend_height = 12, 10, 13, 58
     if expanded:
         legend_height += 18
-    # Keep the same branch-length scale and row spacing in both figures.
-    tree_width = max(180, 7.2 * 72 - margin * 2 - gap - max(label_width(n, False) for n in tips))
+    tree_width = max(180, 7.2 * 72 - margin * 2 - gap - tip_width)
     name_x = margin + tree_width + gap
     legend_width = max(text_width(info["trait"], upright),
                        sum(text_width(labels[state], upright) + 20 for state in states) + gap,
@@ -198,6 +214,15 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
         if not node.is_leaf:
             y[node] = sum(y[c] for c in node.children) / len(node.children)
 
+    group_roots = expanded_roots if expanded else clades
+    group_title = "Block" if expanded else "Pair"
+    group_color = PHYLOGENETIC_BLOCK_COLOR if expanded else CONTRAST_PAIR_COLOR
+    groups = []
+    for group_id, root in group_roots.items():
+        positions = [y[tip] for tip in root.leaves()]
+        groups.append((f"{group_title} {group_id}", min(positions), max(positions)))
+    group_width = max((text_width(label, upright) for label, _, _ in groups), default=0)
+
     def branch_color(node, pair_marks, block_marks):
         if node in pair_marks:
             return CONTRAST_PAIR_COLOR
@@ -207,64 +232,70 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
                          "pdf.fonttype": 42, "ps.fonttype": 42, "svg.fonttype": "none",
                          "lines.solid_capstyle": "butt", "savefig.facecolor": "white",
                          "text.parse_math": False}):
-        for detailed, stem in zip([False, True], stems):
-            width = max(7.2 * 72, name_x + max(label_width(n, detailed) for n in tips) + margin,
-                        margin * 2 + legend_width)
-            fig = plt.figure(figsize=(width / 72, height / 72))
-            ax = fig.add_axes([0, 0, 1, 1], xlim=(0, width), ylim=(0, height))
-            ax.set_axis_off()
-            for root in expanded_roots.values():
-                positions = [y[tip] for tip in root.leaves()]
-                ax.axhspan(min(positions) - row_height * 0.46, max(positions) + row_height * 0.46,
+        name_end = name_x + tip_width
+        bracket_x = name_end + 12
+        group_x = bracket_x + 6
+        right_edge = group_x + group_width if groups else name_end
+        width = max(7.2 * 72, right_edge + margin, margin * 2 + legend_width)
+        fig = plt.figure(figsize=(width / 72, height / 72))
+        ax = fig.add_axes([0, 0, 1, 1], xlim=(0, width), ylim=(0, height))
+        ax.set_axis_off()
+        for label, bottom, top in groups:
+            if expanded:
+                ax.axhspan(bottom - row_height * 0.46, top + row_height * 0.46,
                            color=PHYLOGENETIC_BLOCK_BACKGROUND, linewidth=0, zorder=0)
-            for node in phy.traverse():
-                if node.children:
-                    ax.plot([x[node]] * 2, [min(y[c] for c in node.children), max(y[c] for c in node.children)],
-                            color=branch_color(node, paired_nodes, expanded_nodes), linewidth=0.7)
-                for child in node.children:
-                    ax.plot([x[node], x[child]], [y[child]] * 2,
-                            color=branch_color(child, paired_edges, expanded_edges), linewidth=0.7)
-            for node in tips:
-                row = rows[node.name]
-                ax.plot([x[node] + 3, name_x - 4], [y[node]] * 2, color="#BBBBBB",
-                        linewidth=0.4, linestyle=(0, (1.5, 2)), zorder=1)
-                ax.scatter(x[node], y[node], color=colors[row[info["trait"]]], s=14,
-                           edgecolors="white", linewidths=0.3, zorder=3)
-                name, scientific, _ = identities[node]
-                font = italic if scientific else upright
-                ax.text(name_x, y[node], name, fontproperties=font, va="center", color="#202020")
-                ax.text(name_x + text_width(name, font), y[node], suffix(node, detailed),
-                        fontproperties=upright, va="center", color="#202020")
-            ax.legend(handles=[Line2D([], [], color=colors[s], marker="o", markersize=4,
-                                    linestyle="", label=labels[s]) for s in states],
-                      title=info["trait"], title_fontsize=8,
-                      loc="upper left", bbox_to_anchor=(margin, height - margin), bbox_transform=ax.transData,
-                      ncol=len(states), frameon=False, borderaxespad=0,
-                      handlelength=0.8, handletextpad=0.5, columnspacing=1.5)
-            if clades:
-                handles = [Line2D([], [], color=CONTRAST_PAIR_COLOR, linewidth=0.7)]
-                names = ["Contrast pair clade"]
-                if expanded_roots:
-                    handles.append(Line2D([], [], color=PHYLOGENETIC_BLOCK_COLOR, linewidth=0.7))
-                    names.append("Phylogenetic block")
-                ax.add_artist(Legend(ax, handles, names, loc="upper left",
-                                     bbox_to_anchor=(margin, height - margin - 32),
-                                     bbox_transform=ax.transData, frameon=False, borderaxespad=0,
-                                     handlelength=1.2, handletextpad=0.6))
-            if maximum > 0 and dated_tree:
-                draw_time_axis(ax, margin, tree_width, maximum)
-            elif maximum > 0:
-                target = maximum / 5
-                magnitude = 10 ** math.floor(math.log10(target))
-                scale = max(value * magnitude for value in [1, 2, 5] if value * magnitude <= target)
-                end = margin + scale / maximum * tree_width
-                ax.plot([margin, end], [22, 22], color="#202020", linewidth=0.7)
-                for position in [margin, end]:
-                    ax.plot([position] * 2, [20, 24], color="#202020", linewidth=0.7)
-                ax.text(margin, 9, f"{scale:g} substitutions per site", va="center", fontsize=7)
-            Path(outdir).mkdir(parents=True, exist_ok=True)
-            for extension in ["pdf", "svg"]:
-                fig.savefig(Path(outdir) / f"{stem}.{extension}")
+            low, high = bottom - row_height * 0.32, top + row_height * 0.32
+            ax.plot([bracket_x - 4, bracket_x, bracket_x, bracket_x - 4], [low, low, high, high],
+                    color=group_color, linewidth=0.7)
+            ax.text(group_x, (bottom + top) / 2, label, fontproperties=upright,
+                    va="center", color=group_color)
+        for node in phy.traverse():
+            if node.children:
+                ax.plot([x[node]] * 2, [min(y[c] for c in node.children), max(y[c] for c in node.children)],
+                        color=branch_color(node, paired_nodes, expanded_nodes), linewidth=0.7)
+            for child in node.children:
+                ax.plot([x[node], x[child]], [y[child]] * 2,
+                        color=branch_color(child, paired_edges, expanded_edges), linewidth=0.7)
+        for node in tips:
+            row = rows[node.name]
+            ax.plot([x[node] + 3, name_x - 4], [y[node]] * 2, color="#BBBBBB",
+                    linewidth=0.4, linestyle=(0, (1.5, 2)), zorder=1)
+            ax.scatter(x[node], y[node], color=colors[row[info["trait"]]], s=14,
+                       edgecolors="white", linewidths=0.3, zorder=3)
+            position = name_x
+            for part, font, part_width in tip_labels[node]:
+                ax.text(position, y[node], part, fontproperties=font, va="center", color="#202020")
+                position += part_width
+        ax.legend(handles=[Line2D([], [], color=colors[s], marker="o", markersize=4,
+                                linestyle="", label=labels[s]) for s in states],
+                  title=info["trait"], title_fontsize=8,
+                  loc="upper left", bbox_to_anchor=(margin, height - margin), bbox_transform=ax.transData,
+                  ncol=len(states), frameon=False, borderaxespad=0,
+                  handlelength=0.8, handletextpad=0.5, columnspacing=1.5)
+        if clades:
+            handles = [Line2D([], [], color=CONTRAST_PAIR_COLOR, linewidth=0.7)]
+            names = ["Contrast pair clade"]
+            if expanded_roots:
+                handles.append(Line2D([], [], color=PHYLOGENETIC_BLOCK_COLOR, linewidth=0.7))
+                names.append("Phylogenetic block")
+            ax.add_artist(Legend(ax, handles, names, loc="upper left",
+                                 bbox_to_anchor=(margin, height - margin - 32),
+                                 bbox_transform=ax.transData, frameon=False, borderaxespad=0,
+                                 handlelength=1.2, handletextpad=0.6))
+        if maximum > 0 and dated_tree:
+            draw_time_axis(ax, margin, tree_width, maximum)
+        elif maximum > 0:
+            target = maximum / 5
+            magnitude = 10 ** math.floor(math.log10(target))
+            scale = max(value * magnitude for value in [1, 2, 5] if value * magnitude <= target)
+            end = margin + scale / maximum * tree_width
+            ax.plot([margin, end], [22, 22], color="#202020", linewidth=0.7)
+            for position in [margin, end]:
+                ax.plot([position] * 2, [20, 24], color="#202020", linewidth=0.7)
+            ax.text(margin, 9, f"{scale:g} substitutions per site", va="center", fontsize=7)
+        try:
+            save_tree_figure(fig, outdir, stem)
+        finally:
             plt.close(fig)
 
 

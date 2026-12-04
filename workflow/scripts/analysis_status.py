@@ -140,8 +140,7 @@ def required_outputs(pipeline, implementation=()):
                     current_names = any(Path(e['path']).name == 'contrast_metadata.py' for e in implementation)
                     table = 'phylogenetic_blocks.tsv' if current_names else 'expanded_pair_clades.tsv'
                     stem = 'phylogenetic_block_tree' if current_names else 'expanded_pair_tree'
-                    required += [f'{prefix}/contrast/{name}' for name in [table,
-                        f'{stem}.pdf', f'{stem}.svg', f'{stem}_id.pdf', f'{stem}_id.svg']]
+                    required += [f'{prefix}/contrast/{name}' for name in [table, f'{stem}.pdf', f'{stem}.svg']]
     return required
 
 

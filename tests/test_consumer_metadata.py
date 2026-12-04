@@ -26,9 +26,10 @@ def cohort(tmp_path):
     paths = {}
     for branch, pair_values in [('representatives', ['7', '7', '7', '']), ('all', ['2', '', '2', ''])]:
         path = tmp_path / f'phylogeny/{branch}/contrast/species_metadata.tsv'
-        write_tsv(path, ['species', 'habit', 'contrast_pair_id'],
-                  [dict(species=s, habit=t, contrast_pair_id=p)
-                   for s, t, p in zip(samples, ['0', '0', '1', ''], pair_values)])
+        clades = ['2', '2', '1', ''] if branch == 'representatives' else ['4', '2', '3', '']
+        write_tsv(path, ['species', 'habit', 'contrast_pair_id', 'trait_clade_id'],
+                  [dict(species=s, habit=t, contrast_pair_id=p, trait_clade_id=c)
+                   for s, t, p, c in zip(samples, ['0', '0', '1', ''], pair_values, clades)])
         paths[branch] = path
     return dict(base=base, taxonomy=taxonomy, output=output, trait='habit'), paths
 
@@ -42,11 +43,15 @@ def test_explicit_sources_keep_cohort_taxonomy_missing_values_and_branch_identit
     assert rows[-1]['habit'] == ''
     if len(branches) == 1:
         assert [r['contrast_pair_id'] for r in rows] == ['7', '7', '7', '']
+        assert [r['trait_clade_id'] for r in rows] == ['2', '2', '1', '']
     else:
         assert all(r['contrast_pair_id'] == '' for r in rows)
+        assert 'trait_clade_id' not in rows[0]
     if len(branches) > 1:
         assert [r['contrast_pair_id_all'] for r in rows] == ['2', '', '2', '']
         assert [r['contrast_pair_id_representatives'] for r in rows] == ['7', '7', '7', '']
+        assert [r['trait_clade_id_all'] for r in rows] == ['4', '2', '3', '']
+        assert [r['trait_clade_id_representatives'] for r in rows] == ['2', '2', '1', '']
     assert validate(kwargs['output'], 'habit') == rows
     report = json.loads(kwargs['output'].with_suffix('.json').read_text())
     assert set(report['sources']['contrasts']) == set(branches)
@@ -60,6 +65,7 @@ def test_partial_contrast_tables_leave_other_samples_unpaired(cohort):
     write_tsv(path, list(rows[0]), rows)
     result = create(**kwargs, pair_tables={'representatives': path})
     assert [r['contrast_pair_id'] for r in result] == ['7', '', '', '']
+    assert [r['trait_clade_id'] for r in result] == ['2', '', '', '']
 
 
 @pytest.mark.parametrize('branches', [[], ['all'], ['all', 'representatives']])
@@ -88,7 +94,7 @@ def test_schema_one_metadata_remains_verifiable_without_expanded_column(cohort):
     output = kwargs['output']
     info = json.loads(output.with_suffix('.json').read_text())
     columns, rows = assemble(kwargs['base'], kwargs['taxonomy'], {'representatives': paths['representatives']},
-                             'habit', include_expanded=False)
+                             'habit', include_expanded=False, include_trait_clades=False)
     write_tsv(output, columns, rows)
     info.update(schema_version=1, output=dict(file_record(output), path='metadata/species_metadata.tsv'))
     write_json(output.with_suffix('.json'), info)

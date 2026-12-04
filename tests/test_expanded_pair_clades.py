@@ -141,9 +141,9 @@ def test_saved_analysis_export_is_atomic_preserves_sources_and_validates_provena
     contrast = output / "phylogeny/representatives/contrast"
     assert (contrast / "trait_clade_tree.nwk").read_text() == NEWICK
     assert validate_result(contrast, "C4") == result["branches"]["representatives"]
-    for stem in ["phylogenetic_block_tree", "phylogenetic_block_tree_id"]:
-        assert (contrast / f"{stem}.pdf").read_bytes().startswith(b"%PDF")
-        assert "Phylogenetic block" in (contrast / f"{stem}.svg").read_text()
+    assert (contrast / "phylogenetic_block_tree.pdf").read_bytes().startswith(b"%PDF")
+    assert "Phylogenetic block" in (contrast / "phylogenetic_block_tree.svg").read_text()
+    assert not list(contrast.glob("*_tree_id.*"))
     info = json.loads((output / "provenance.json").read_text())
     assert info["reestimated"] is info["pairs_reselected"] is False
     assert all(file_record(r["path"]) == r for r in info["sources"])

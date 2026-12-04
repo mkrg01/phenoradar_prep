@@ -132,6 +132,7 @@ def test_block_artifact_names_follow_the_saved_implementation():
     assert 'phylogeny/all/contrast/expanded_pair_tree.svg' in required_outputs(pipeline, earlier)
     assert 'phylogeny/all/contrast/phylogenetic_blocks.tsv' in required_outputs(pipeline, current)
     assert 'phylogeny/all/contrast/phylogenetic_block_tree.svg' in required_outputs(pipeline, current)
+    assert not any('_tree_id.' in name for name in required_outputs(pipeline, current))
 
 
 @pytest.mark.parametrize('phase', ['validating', 'exporting'])

@@ -121,9 +121,7 @@ rule plot_contrast_tree:
                                                    "expanded_pair_clades", "contrast_metadata", "figure_colors"]]
     output:
         pdf=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.pdf",
-        svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.svg",
-        id_pdf=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}_id.pdf",
-        id_svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}_id.svg"
+        svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.svg"
     params: outdir=f"{OUT}/{{contrast_branch}}", dating_flag=contrast_plot_dating_flag
     conda: "../envs/dating.yaml"
     resources: mem_mb=4000
@@ -143,11 +141,11 @@ rule plot_expanded_pair_tree:
         summary=f"{OUT}/{{contrast_branch}}/summary.json",
         samples=f"{META}/samples.tsv",
         code=f"{SCRIPTS}/plot_contrast_tree.py",
-        helpers=[f"{SCRIPTS}/{name}.py" for name in ["common", "expanded_pair_clades",
+        helpers=[f"{SCRIPTS}/{name}.py" for name in ["common", "sample_identity", "expanded_pair_clades",
                                                    "contrast_metadata", "figure_colors"]]
     output:
-        pdf=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree.pdf", svg=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree.svg",
-        id_pdf=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree_id.pdf", id_svg=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree_id.svg"
+        pdf=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree.pdf",
+        svg=f"{OUT}/{{contrast_branch}}/phylogenetic_block_tree.svg"
     params: outdir=f"{OUT}/{{contrast_branch}}", dating_flag=contrast_plot_dating_flag
     conda: "../envs/dating.yaml"
     resources: mem_mb=4000

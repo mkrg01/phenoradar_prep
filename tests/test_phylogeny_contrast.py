@@ -84,6 +84,15 @@ def test_direct_membership_uses_molecular_tree_and_inherits_root(molecular_snaps
     assert all(meta[n]["contrast_pair_id"] == meta[n]["trait_clade_id"] == "" for n in ["O", "U"])
     assert report["outgroup"] == ["O"] and report["outgroup_in_observed_tree"] is False
     assert report["rooting"] == "source_root_inherited" and report["reestimated"] is False
+    display = Tree((out / "trait_clade_tree.nwk").read_text(), parser=0)
+    ids = [meta[name]["trait_clade_id"] for name in reversed(list(display.leaf_names()))]
+    assert ids == [str(i) for i in range(1, len(ids) + 1)]
+    for pair in read_tsv(out / "contrast_pairs.tsv"):
+        for side in ("a", "b"):
+            assert pair[f"group_{side}"] == meta[pair[f"representative_{side}"]]["trait_clade_id"]
+    for table in ("trait_clade_tree.all.tsv", "trait_clade_tree.sampled.tsv", "contrastive.all.tsv",
+                  "contrastive.sampled.tsv"):
+        assert all(row["group"] == meta[row["leaf_name"]]["trait_clade_id"] for row in read_tsv(out / table))
     old, new = Tree(TREE, parser=0), Tree((out / "observed_tree.nwk").read_text(), parser=0)
     assert set(new.leaf_names()) == set(KNOWN)
     for a in KNOWN:
@@ -238,8 +247,7 @@ def test_legacy_encoded_traits_round_trip_through_contrast_subset_and_validation
     plot(out / "trait_clade_tree.nwk", out / "species_metadata.tsv", out / "summary.json", out)
     assert "present" in (out / "contrast_pair_tree.svg").read_text()
     validate(source, trait="carnivory")
-    for stem in ["contrast_pair_tree", "contrast_pair_tree_id"]:
-        assert (source / f"phylogeny/all/contrast/{stem}.pdf").is_file()
+    assert (source / "phylogeny/all/contrast/contrast_pair_tree.pdf").is_file()
     assert {row["carnivory"] for row in read_tsv(source / "metadata/species_metadata.tsv")} == {"", "0", "1"}
     before = state(source)
     export(source, ["E"], traits=traits, contrast_trait="carnivory")
@@ -250,8 +258,8 @@ def test_legacy_encoded_traits_round_trip_through_contrast_subset_and_validation
     assert (published / "metadata/trait_encoding.json").read_bytes() == encoding.read_bytes()
     subset = json.loads((source / "filtered/phylogeny/all/contrast/summary.json").read_text())
     assert subset["trait_labels"] == report["trait_labels"]
-    assert "run = R1, replicate_A" in (source / "filtered/phylogeny/all/contrast/contrast_pair_tree_id.svg").read_text()
-    assert (published / "phylogeny/all/contrast/contrast_pair_tree_id.pdf").is_file()
+    assert "run = R1, replicate_A" in (published / "phylogeny/all/contrast/contrast_pair_tree.svg").read_text()
+    assert (published / "phylogeny/all/contrast/contrast_pair_tree.pdf").is_file()
 
 
 @pytest.mark.parametrize("damage", ["duplicate_tip", "missing_tip", "wrong_root", "wrong_qc", "missing_score", "conflicting_score"])
@@ -351,7 +359,7 @@ def test_full_snakefile_exclusions_never_request_inference(molecular_snapshot, w
     assert not list(target.rglob("gene_trees.nwk"))
 
 
-def test_missing_id_figure_runs_only_plot_rule_on_frozen_inputs(molecular_snapshot, workflow_project, command_environment):
+def test_missing_figure_runs_only_plot_rule_on_frozen_inputs(molecular_snapshot, workflow_project, command_environment):
     snakemake = os.environ.get("SNAKEMAKE_BIN") or shutil.which("snakemake")
     if not snakemake:
         pytest.skip("Snakemake required")
@@ -375,24 +383,28 @@ def test_missing_id_figure_runs_only_plot_rule_on_frozen_inputs(molecular_snapsh
         assert process.returncode == 0, process.stdout
         return process.stdout
 
-    run()
     out = target / "phylogeny/all/contrast"
-    for stem in ["contrast_pair_tree", "contrast_pair_tree_id", "phylogenetic_block_tree", "phylogenetic_block_tree_id"]:
+    for stem in ["contrast_pair_tree", "phylogenetic_block_tree"]:
+        for ext in ["pdf", "svg"]:
+            (out / f"{stem}_id.{ext}").write_text("legacy detailed view")
+    run()
+    for stem in ["contrast_pair_tree", "phylogenetic_block_tree"]:
         for ext in ["pdf", "svg"]:
             assert (out / f"{stem}.{ext}").is_file()
-    assert "run = R1, replicate_A" in (out / "contrast_pair_tree_id.svg").read_text()
+            assert not (out / f"{stem}_id.{ext}").exists()
+    assert "run = R1, replicate_A" in (out / "contrast_pair_tree.svg").read_text()
     assert "Nothing to be done" in run()
-    (out / "contrast_pair_tree_id.pdf").unlink()
+    (out / "contrast_pair_tree.pdf").unlink()
     assert "plot_contrast_tree" in run()
-    assert (out / "contrast_pair_tree_id.pdf").is_file()
-    (out / "phylogenetic_block_tree_id.svg").unlink()
+    assert (out / "contrast_pair_tree.pdf").is_file()
+    (out / "phylogenetic_block_tree.svg").unlink()
     assert "plot_expanded_pair_tree" in run()
-    assert (out / "phylogenetic_block_tree_id.svg").is_file()
+    assert (out / "phylogenetic_block_tree.svg").is_file()
     assert "substitutions per site" in (out / "contrast_pair_tree.svg").read_text()
     dated = target / "phylogeny/all/dating/species_tree.dated.nwk"
     dated.parent.mkdir()
     dated.write_text("(O:6,(((A:1,A2:1):1,B:2):3,(C:4,(D:1,E:1):3):1,U:5):1);\n")
     run()
-    for stem in ["contrast_pair_tree", "contrast_pair_tree_id", "phylogenetic_block_tree", "phylogenetic_block_tree_id"]:
+    for stem in ["contrast_pair_tree", "phylogenetic_block_tree"]:
         assert "Age (Ma)" in (out / f"{stem}.svg").read_text()
     assert {path: state(target)[path] for path in before} == before

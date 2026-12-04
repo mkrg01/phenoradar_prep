@@ -84,10 +84,8 @@ Under `results/<build>/downstream/<analysis>/phylogeny/<tree>/contrast/`:
 | `phylogenetic_blocks.tsv` | Anchoring pairs, block membership counts, and both trait-state counts |
 | `trait_clade_tree.nwk`, `.all.tsv`, `.sampled.tsv` | One display tip per trait clade, plus full and sampled membership tables |
 | `contrastive.nwk`, `.all.tsv`, `.sampled.tsv` | Representative views of pair candidates, including unresolved candidates |
-| `contrast_pair_tree.pdf`, `.svg` | Publication view with scientific names, trait-clade species counts, and orange pair clades |
-| `contrast_pair_tree_id.pdf`, `.svg` | Same tree with run, trait-clade, and pair IDs in tip labels |
-| `phylogenetic_block_tree.pdf`, `.svg` | Same tree with light violet block shading and violet block branches |
-| `phylogenetic_block_tree_id.pdf`, `.svg` | Block view with run, trait-clade, pair, and block IDs |
+| `contrast_pair_tree.pdf`, `.svg` | Representative tree with each orange contrast pair labeled at right |
+| `phylogenetic_block_tree.pdf`, `.svg` | Representative tree with violet block shading and each block labeled at right |
 | `summary.json` | Counts, settings, and provenance |
 
 For PhenoRadar input, use `metadata/species_metadata.tsv` at the analysis root.
@@ -97,7 +95,10 @@ that table. See [input metadata](phenoradar_inputs.md#input-files).
 
 Tip markers are dark blue for trait state 0 and green for state 1. Orange branches
 mark contrast pairs, and violet branches mark the rest of each phylogenetic block.
-Use the ID views to trace display samples, clades, pairs, and blocks back to sample records.
+Each right-hand bracket spans the displayed tips for its pair or block. A tip
+label starts with its trait-clade ID and shows `n`, the number of distinct species
+in the clade, followed by its representative species in italics. For species with
+more than one run, the tip also identifies the displayed run.
 
 When a dated tree is available for the same inference branch, both plot types
 use its branch lengths and show an age axis in Ma. With `phylogeny.dating.enabled`
@@ -113,8 +114,8 @@ distinguish biological species (`n_species_*`) from sample tips (`n_samples_*`).
 
 [Filtering a completed tree](species_filter.md) can recompute pairs for
 all/phenotyped results. Pair IDs are specific to each tree and cohort.
-Pair and block IDs increase from top to bottom in a right-facing plot of the
-input tree (last Newick tip at the top). Pruned species and summary trees retain
+Trait-clade, pair and block IDs increase from top to bottom in a right-facing
+plot of the input tree (last Newick tip at the top). Pruned species and summary trees retain
 the input order of surviving tips. Display representative choice does not affect
 the IDs. Regenerated contrast metadata can have different numeric IDs from older
 releases.

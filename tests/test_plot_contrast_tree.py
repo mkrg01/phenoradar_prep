@@ -65,9 +65,8 @@ def test_trait_legend_matches_tip_colors_and_fits_above_labels(
 
     monkeypatch.setattr(plt, "close", check_and_close)
     plot(tree, metadata, summary, tmp_path)
-    assert checked == [True, True]
-    for stem in ["contrast_pair_tree", "contrast_pair_tree_id"]:
-        assert (tmp_path / f"{stem}.pdf").read_bytes().startswith(b"%PDF")
+    assert checked == [True]
+    assert (tmp_path / "contrast_pair_tree.pdf").read_bytes().startswith(b"%PDF")
     svg = (tmp_path / "contrast_pair_tree.svg").read_text()
     assert "C₃" not in svg and "C₄" not in svg
     assert {path: path.read_bytes() for path in original} == original
@@ -81,9 +80,8 @@ def test_empty_tree_reports_configured_trait(tmp_path):
     summary = tmp_path / "summary.json"
     write_json(summary, {"trait": "carnivory", "summary_species": 0, "state_order": ["0", "1"]})
     plot(tree, metadata, summary, tmp_path)
-    for stem in ["contrast_pair_tree", "contrast_pair_tree_id"]:
-        assert "No species with observed carnivory" in (tmp_path / f"{stem}.svg").read_text()
-        assert (tmp_path / f"{stem}.pdf").read_bytes().startswith(b"%PDF")
+    assert "No species with observed carnivory" in (tmp_path / "contrast_pair_tree.svg").read_text()
+    assert (tmp_path / "contrast_pair_tree.pdf").read_bytes().startswith(b"%PDF")
     assert json.loads(summary.read_text())["state_order"] == ["0", "1"]
 
 
@@ -106,11 +104,10 @@ def test_dated_figures_keep_representatives_and_draw_in_millions_of_years(tmp_pa
     assert all(expected.get_distance(expected, tip) == 10 for tip in expected.leaves())
     for expanded, stem in [(False, "contrast_pair_tree"), (True, "phylogenetic_block_tree")]:
         plot(tree, metadata, summary, tmp_path, expanded=expanded, dated_tree=dated)
-        for suffix in ["", "_id"]:
-            svg = (tmp_path / f"{stem}{suffix}.svg").read_text()
-            assert "Age (Ma)" in svg
-            assert "substitutions per site" not in svg
-            assert ">X<" not in svg
+        svg = (tmp_path / f"{stem}.svg").read_text()
+        assert "Age (Ma)" in svg
+        assert "substitutions per site" not in svg
+        assert ">X<" not in svg
     assert tree.read_text() == "((A:3,B:4):2,(C:2,D:3):1);"
 
 
@@ -129,7 +126,9 @@ def test_incompatible_dated_tree_is_rejected(tmp_path, dated_text, message):
         use_dated_lengths(tree, dated)
 
 
-def test_publication_and_id_labels_keep_accessions_upright_and_color_only_pair_clades(tmp_path, monkeypatch):
+@pytest.mark.parametrize("expanded,group_label", [(False, "Pair 9"), (True, "Block 9")])
+def test_tree_labels_keep_accessions_upright_and_label_each_group_once(
+        tmp_path, monkeypatch, expanded, group_label):
     tree = tmp_path / "tree.nwk"
     tree.write_text("((sample_A:1,sample_B:1):1,(sample_C:1,sample_D:1):1);")
     metadata, samples, summary = [tmp_path / name for name in ["metadata.tsv", "samples.tsv", "summary.json"]]
@@ -137,13 +136,15 @@ def test_publication_and_id_labels_keep_accessions_upright_and_color_only_pair_c
     write_tsv(samples, ["species", "scientific_name", "run"],
               [dict(species=f"sample_{tip}", scientific_name=name, run=f"SRR_{tip}_01")
                for tip, name in zip("ABCD", names)])
-    write_tsv(metadata, ["species", "is_representative", "C4", "n_species_in_group", "group", "contrast_pair_id"],
+    write_tsv(metadata, ["species", "is_representative", "C4", "n_species_in_group", "group", "contrast_pair_id",
+                         "phylogenetic_block_id"],
               [dict(species=f"sample_{tip}", is_representative="1", C4=str(i % 2),
                     n_species_in_group="7" if i == 0 else "1", group=str(i + 1),
-                    contrast_pair_id="9" if i < 2 else "") for i, tip in enumerate("ABCD")])
+                    contrast_pair_id="9" if i < 2 else "", phylogenetic_block_id="9")
+               for i, tip in enumerate("ABCD")])
     write_json(summary, {"trait": "C4", "summary_species": 3})
     original = {path: path.read_bytes() for path in [tree, metadata, samples, summary]}
-    figures, geometry = [], []
+    figures = []
     close = plt.close
 
     def check_and_close(figure=None):
@@ -154,31 +155,35 @@ def test_publication_and_id_labels_keep_accessions_upright_and_color_only_pair_c
             ax = figure.axes[0]
             texts = ax.texts
             assert [text.get_text() for text in texts if text.get_fontstyle() == "italic"] == names
-            suffixes = [text for text in texts if text.get_text().startswith(" (n = ")]
-            assert len(suffixes) == 4 and all(text.get_fontstyle() == "normal" for text in suffixes)
+            prefixes = [text for text in texts if text.get_text().startswith("Clade ")]
+            suffixes = [text for text in texts if text.get_text().endswith(")")]
+            labels = [text for text in texts if text.get_text().startswith(("Pair ", "Block "))]
+            assert [text.get_text() for text in labels] == [group_label]
+            assert [text.get_text() for text in prefixes] == [
+                "Clade 1 (n = 7; ", "Clade 2 (n = 1; ", "Clade 3 (n = 1; ", "Clade 4 (n = 1; ",
+            ]
+            assert all(text.get_fontstyle() == "normal" for text in prefixes + suffixes)
+            assert labels[0].get_window_extent().x0 > max(text.get_window_extent().x1 for text in suffixes)
+            assert labels[0].get_position()[1] == (63.5 if expanded else 50.5)
             assert not {"Species", "n", "Group", "Pair"} & {text.get_text() for text in texts}
-            if not figures:
-                assert [text.get_text() for text in suffixes] == [" (n = 7)", *(" (n = 1)" for _ in range(3))]
-                assert all("SRR" not in text.get_text() for text in texts)
-            else:
-                assert suffixes[0].get_text() == " (n = 7; run = SRR_A_01; clade = 1; pair = 9)"
-                assert suffixes[2].get_text() == " (n = 1; run = SRR_C_01; clade = 3; pair = -)"
-                assert suffixes[3].get_text() == " (n = 1; run = SRR_D_01; clade = 4; pair = -)"
-            pair_lines = [line for line in ax.lines if to_hex(line.get_color()) == "#be5a27"]
+            assert [text.get_text() for text in suffixes] == [
+                ")", ")", "; run = SRR_C_01)", "; run = SRR_D_01)",
+            ]
+            tree_lines = [line for line in ax.lines if len(line.get_xdata()) == 2]
+            pair_lines = [line for line in tree_lines if to_hex(line.get_color()) == "#be5a27"]
             assert len(pair_lines) == 3  # Two descendant edges and their joining vertical line.
             assert all(max(line.get_ydata()) < 70 for line in pair_lines)
             for text in texts:
                 bounds = text.get_window_extent()
                 assert bounds.x0 >= 0 and bounds.x1 <= figure.bbox.x1
                 assert bounds.y0 >= 0 and bounds.y1 <= figure.bbox.y1
-            geometry.append([(list(line.get_xdata()), list(line.get_ydata())) for line in ax.lines])
             figures.append(True)
         finally:
             close(figure)
 
     monkeypatch.setattr(plt, "close", check_and_close)
-    plot(tree, metadata, summary, tmp_path, samples=samples)
-    assert figures == [True, True] and geometry[0] == geometry[1]
+    plot(tree, metadata, summary, tmp_path, samples=samples, expanded=expanded)
+    assert figures == [True]
     assert {path: path.read_bytes() for path in original} == original
 
 

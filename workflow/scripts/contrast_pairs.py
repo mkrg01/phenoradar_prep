@@ -17,7 +17,7 @@ from expanded_pair_clades import COLUMN, TABLE_FIELDS, annotate
 from contrast_metadata import CLADE_COLUMN, TRAIT_CLADE_TREE
 
 
-def group_traits(tree, rows):
+def group_traits(tree, rows, *, top_to_bottom=False):
     """Assign maximal uniform trait clades without selecting representatives."""
     nwkit_backend()
     import pandas as pd
@@ -31,7 +31,13 @@ def group_traits(tree, rows):
     if frame["trait"].eq("").any():
         raise ValueError("skim requires observed traits")
     tree = mark_traits_to_nodes(tree, frame, args)
-    return add_group_ids(frame, tree)
+    frame = add_group_ids(frame, tree)
+    if top_to_bottom:
+        # In a right-facing plot, the last Newick tip appears at the top.
+        group_by_tip = frame.set_index("leaf_name")["group"]
+        groups = dict.fromkeys(group_by_tip[name] for name in reversed(list(tree.leaf_names())))
+        frame["group"] = frame["group"].map({group: i for i, group in enumerate(groups, 1)})
+    return frame
 
 
 def save_skim(tree, frame, prefix, seed, contrastive=False, topology_only=False):
@@ -65,7 +71,7 @@ def skim(tree, rows, prefix, seed, contrastive=False, topology_only=False):
 
 def trait_clade_pairs(tree, rows):
     """Find opposite-state sister clades directly on the input molecular tree."""
-    frame = group_traits(tree, rows)
+    frame = group_traits(tree, rows, top_to_bottom=True)
     from nwkit.skim import add_contrastive_clade_ids
 
     candidates = add_contrastive_clade_ids(frame.copy(), tree)
@@ -204,8 +210,8 @@ def summarize_tree(inferred, rows, all_traits, tip_for_species, outdir, trait, s
     if rows:
         _, second_reps = save_skim(inferred.copy(), frame, out / TRAIT_CLADE_TREE, seed)
         clade_tree = Tree((out / f"{TRAIT_CLADE_TREE}.nwk").read_text(), parser=0)
-        skim(clade_tree, [{k: r[k] for k in ["leaf_name", "trait", "busco_percent"]}
-                            for r in second_reps], out / "contrastive", seed, contrastive=True)
+        contrastive = group_traits(clade_tree, second_reps, top_to_bottom=True)
+        save_skim(clade_tree, contrastive, out / "contrastive", seed, contrastive=True)
     else:
         second_reps = []
         for prefix in [TRAIT_CLADE_TREE, "contrastive"]:
@@ -229,7 +235,7 @@ def summarize_tree(inferred, rows, all_traits, tip_for_species, outdir, trait, s
     write_tsv(out / "species_metadata.tsv", ["species", "species_id", trait, "role", CLADE_COLUMN, "representative",
               "is_representative", "n_species_in_trait_clade", "n_samples_in_trait_clade", "contrast_pair_id", COLUMN], metadata)
     write_tsv(out / "phylogenetic_blocks.tsv", TABLE_FIELDS, expanded_clades)
-    report = {"created_at": now(), "trait": trait, "pair_ids_follow_tree": True,
+    report = {"created_at": now(), "trait": trait, "pair_ids_follow_tree": True, "trait_clade_ids_follow_tree": True,
                "state_order": sorted({r["trait"] for r in all_traits if r["trait"] != ""}),
                "nwkit": nwkit_backend().__version__, "outgroup": outgroup,
                "summary_species": len({taxa[r["leaf_name"]] for r in second_reps}),

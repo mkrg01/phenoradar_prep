@@ -134,8 +134,9 @@ def test_two_skims_compose_all_species_membership_and_plot(tmp_path):
     assert meta["O"]["is_representative"] == "1"
     plot(out / "trait_clade_tree.nwk", out / "species_metadata.tsv", out / "summary.json", out)
     assert (out / "contrast_pair_tree.pdf").read_bytes().startswith(b"%PDF")
-    assert "pair = " not in (out / "contrast_pair_tree.svg").read_text()
-    assert "pair = " in (out / "contrast_pair_tree_id.svg").read_text()
+    svg = (out / "contrast_pair_tree.svg").read_text()
+    assert svg.count(">Pair 1<") == svg.count(">Pair 2<") == 1
+    assert "pair = " not in svg
 
 
 def test_polytomy_is_not_arbitrarily_split_into_pairs(tmp_path):
