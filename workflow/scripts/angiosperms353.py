@@ -32,7 +32,6 @@ SUMMARY_FIELDS = ['run', 'taxid', 'resolved_taxid', 'resolved_species_taxid', 'r
 LOCUS_FIELDS = ['run', 'rank', 'locus', 'vote', 'winner', 'registered_reference',
                 'alternative_reference', 'shared_bases', 'registered_matches', 'alternative_matches',
                 'alternative_winners', 'alternative_candidates']
-PLOT_NAMES = ('registered_support.svg', 'registered_support_by_rank.svg')
 SCREEN_KINDS = {'angiosperms353_qc', 'orthodb_qc'}
 RANK_SUMMARY_FIELDS = [*SUMMARY_FIELDS, 'selected', 'registered_vote_fraction']
 TAXONOMY_TABLE_FIELDS = ['Run accession', 'NCBI species name', 'NCBI TaxID', 'Assessment rank',
@@ -457,40 +456,64 @@ def plot_support(output, summaries, cutoff):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    from matplotlib.ticker import MaxNLocator
-
-    def histogram(ax, rows, title):
-        assessed = [row for row in rows if row['status'] in {'no_discordance', 'discordant'}]
-        scores = [float(row['registered_support']) * 100 for row in assessed]
-        ax.hist(scores, bins=range(0, 101, 5), color='grey')
-        percent = cutoff * 100
-        ax.axvline(float(percent), color='red', linestyle='--', label=f'Threshold: {percent.normalize():f}%')
-        flagged = sum(row['status'] == 'discordant' for row in assessed)
-        ax.set(xlim=(0, 100), xticks=range(0, 101, 20), ylabel='Number of samples',
-               title=f'{title} · {len(assessed)} assessed, {flagged} flagged, {len(rows) - len(assessed)} unassessed')
-        ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-        ax.legend(loc='upper center')
-
-    fig, ax = plt.subplots(figsize=(7, 4))
-    histogram(ax, summaries, 'All ranks')
-    ax.set_xlabel('Registered taxon support (%)')
-    fig.tight_layout()
-    fig.savefig(output / PLOT_NAMES[0])
-    plt.close(fig)
+    from matplotlib.lines import Line2D
+    from matplotlib.ticker import MaxNLocator, StrMethodFormatter
 
     by_rank = defaultdict(list)
     for row in summaries:
         by_rank[row['rank'] or 'Unassigned'].append(row)
-    fig, axes = plt.subplots(len(by_rank), 1, sharex=True, squeeze=False, figsize=(7, 3 * len(by_rank)))
     rank_order = {rank: index for index, rank in enumerate(
         (*reversed(INTERMEDIATE_RANKS), *RANKS[len(INTERMEDIATE_RANKS):]))}
     ordered = sorted(by_rank.items(), key=lambda item: (rank_order.get(item[0], len(rank_order)), item[0]))
-    for ax, (rank, rows) in zip(axes[:, 0], ordered, strict=True):
-        histogram(ax, rows, rank)
-    axes[-1, 0].set_xlabel('Registered taxon support (%)')
-    fig.tight_layout()
-    fig.savefig(output / PLOT_NAMES[1])
-    plt.close(fig)
+    columns = min(2, len(ordered))
+    panel_rows = (len(ordered) + columns - 1) // columns
+    percent = cutoff * 100
+    threshold_style = dict(color='#B22222', linestyle='--', linewidth=0.75)
+    style = {
+        'svg.fonttype': 'none',
+        'font.family': 'sans-serif',
+        'font.sans-serif': ['Nimbus Sans', 'Helvetica', 'Arial', 'Liberation Sans', 'DejaVu Sans'],
+        'font.size': 8,
+        'text.color': 'black',
+        'axes.linewidth': 0.55,
+        'axes.spines.top': False,
+        'axes.spines.right': False,
+        'axes.grid': False,
+    }
+    path = output / 'registered_support_by_rank.svg'
+    with plt.rc_context(style):
+        fig, axes = plt.subplots(panel_rows, columns, figsize=(90 * columns / 25.4, 40 * panel_rows / 25.4),
+                                 sharex=True, layout='constrained', squeeze=False)
+        for ax in axes.flat[len(ordered):]:
+            fig.delaxes(ax)
+        for index, (rank, rows) in enumerate(ordered):
+            ax = axes.flat[index]
+            assessed = [row for row in rows if row['status'] in {'no_discordance', 'discordant'}]
+            discordant = sum(row['status'] == 'discordant' for row in assessed)
+            unassessed = len(rows) - len(assessed)
+            caption = f'{len(assessed):,} assessed, {discordant:,} discordant'
+            if unassessed:
+                caption += f', {unassessed:,} unassessed'
+            ax.hist([float(row['registered_support']) * 100 for row in assessed],
+                    bins=range(0, 101, 5), color='#808080')
+            ax.axvline(float(percent), **threshold_style)
+            ax.set(xlim=(0, 100), xticks=range(0, 101, 20))
+            ax.set_title(rank.capitalize(), loc='left', fontsize=9, fontweight='bold', pad=15)
+            ax.annotate(caption, (0, 1), xycoords='axes fraction', xytext=(0, 3.5),
+                        textcoords='offset points', va='bottom', fontsize=8)
+            ax.yaxis.set_major_locator(MaxNLocator(nbins=4, integer=True))
+            ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
+            ax.tick_params(length=2.5, width=0.55, labelsize=8, labelbottom=index >= len(ordered) - columns)
+        fig.supxlabel('Reported taxon vote share (%)', fontsize=9)
+        fig.supylabel('Number of runs', fontsize=9)
+        guide = Line2D([], [], label=f'{percent.normalize():f}% threshold', **threshold_style)
+        fig.legend(handles=[guide], loc='outside upper right', frameon=False)
+        try:
+            with atomic_writer(path, 'wb') as handle:
+                fig.savefig(handle, format='svg')
+        finally:
+            plt.close(fig)
+    return path
 
 
 def taxonomy_table_rows(summaries):
@@ -554,7 +577,7 @@ def write_taxonomy_table_notes(path, cutoff, min_loci, method):
 
 
 def write_report(output, summaries, cutoff, method='angiosperms353', *, min_loci=50):
-    plot_support(output, summaries, cutoff)
+    plot = plot_support(output, summaries, cutoff)
     write_tsv(output / 'summary.tsv', SUMMARY_FIELDS, summaries)
     table_name = 'taxonomy_summary'
     write_tsv(output / f'{table_name}.tsv', TAXONOMY_TABLE_FIELDS, taxonomy_table_rows(summaries))
@@ -565,7 +588,7 @@ def write_report(output, summaries, cutoff, method='angiosperms353', *, min_loci
               [dict(accession=row['run'], taxid=row['taxid'], reason=exclusion_reason(row, method))
                for row in summaries if row['status'] == 'discordant'])
     return dict(summary=record(output / 'summary.tsv'), **tables,
-                plots={name: record(output / name) for name in PLOT_NAMES},
+                plots={plot.name: record(plot)},
                 exclusion_candidates=record(output / 'exclusion_candidates.tsv'))
 
 

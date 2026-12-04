@@ -78,8 +78,7 @@ succeed.
 | `summary.tsv`, `screen.json` | Machine-readable results, inputs, versions, and settings |
 | `loci.tsv` | Per-marker evidence at the assessment rank |
 | `exclusion_candidates.tsv` | Flagged run accessions |
-| `registered_support.svg` | Reported-taxon support across assessed samples |
-| `registered_support_by_rank.svg` | Support grouped by assessment rank |
+| `registered_support_by_rank.svg` | Histograms of reported-taxon vote share by assessment rank, with a dashed red line at the configured cutoff |
 
 Ranks are assessed from genus through order. By default, the first rank with at
 least 50 comparable loci determines the decision, using all comparable loci at that
@@ -93,8 +92,9 @@ they receive no discordance call. If no rank has enough evidence, the result is
 `no_reference` when no eligible reported-taxon reference exists, or
 `insufficient_comparison` otherwise. Zero comparable loci gives `NA` support.
 Inconclusive samples remain eligible when filtering a database. The readable
-table reports percentages to two decimal places; plots distinguish assessed,
-flagged, and unassessed samples.
+table reports percentages to two decimal places. Each histogram shows vote
+shares for assessed runs and lists the counts of assessed and discordant runs,
+plus unassessed runs where present.
 
 In `summary.tsv`, `registered_support` is the reported-taxon vote share and
 `discordance_support` combines alternative taxa. `support` is the leading

@@ -505,12 +505,18 @@ def test_screen_config_skips_work_and_replots_exact_cutoff(sample_project):
     receipt = qc.json.loads((root / 'report/screen.json').read_text())
     assert receipt['settings']['max_registered_support'] == '0.2'
     assert receipt['source_screen']['path'] == str(src / 'screen.json')
-    for name, titles in zip(qc.PLOT_NAMES, [('All ranks',), ('genus', 'family')], strict=True):
-        plot = (root / 'report' / name).read_text()
-        ET.fromstring(plot)
-        assert 'Threshold: 20%' in plot
-        positions = [plot.index(title + ' · ') for title in titles]
-        assert positions == sorted(positions)
+    name = 'registered_support_by_rank.svg'
+    assert set(receipt['plots']) == {name}
+    assert sorted(path.name for path in (root / 'report').glob('*.svg')) == [name]
+    plot = ET.parse(qc.verify(receipt['plots'][name]))
+    ns = {'svg': 'http://www.w3.org/2000/svg'}
+    labels = [element.text for element in plot.findall('.//svg:text', ns)]
+    assert labels.index('Genus') < labels.index('Family')
+    assert labels.count('20% threshold') == 1
+    assert '1 assessed, 1 discordant, 1 unassessed' in labels
+    thresholds = [path.get('style', '') for path in plot.findall('.//svg:path', ns)
+                  if 'stroke: #b22222' in path.get('style', '')]
+    assert len(thresholds) == 3 and all('stroke-dasharray' in style for style in thresholds)
     assert read_tsv(src / 'summary.tsv')[0]['status'] == 'discordant'
     assert (root / 'report/taxonomy_summary.tsv').is_file()
     assert not (root / 'report/taxonomy_by_rank.tsv').exists()
@@ -581,9 +587,8 @@ def test_replot_preserves_terminal_no_reference_and_zero_comparison(tmp_path):
     assert len(rows) == 2
     assert all(row['Assessment rank'] == 'order' and row['Reported taxon vote share (%)'] == 'NA'
                and row['Comparable loci'] == '0' for row in rows)
-    for name in qc.PLOT_NAMES:
-        plot = (output / name).read_text()
-        assert '0 assessed, 0 flagged, 2 unassessed' in plot
+    plot = (output / 'registered_support_by_rank.svg').read_text()
+    assert '0 assessed, 0 discordant, 2 unassessed' in plot
 
 
 def test_thirty_recovered_loci_are_searched_and_exported(tmp_path, reference_taxonomy, monkeypatch):
