@@ -167,6 +167,27 @@ def test_age_falls_back_to_native_accounting_and_preserves_other_states(monkeypa
     }
 
 
+@pytest.mark.parametrize('failed', [
+    '24 : migrating',
+    '25 : rescheduling',
+    '30 : rescheduling on application error',
+])
+def test_age_waits_for_terminal_attempt_after_rescheduling(monkeypatch, failed):
+    monkeypatch.delenv('SGE_ROOT', raising=False)
+    interim = f'=====\njobnumber 10\nfailed {failed}\nexit_status 137\n'
+    terminal = '=====\njobnumber 10\nfailed 0\nexit_status 0\n'
+    accounting = iter((interim, interim + terminal))
+
+    def query(command, **kwargs):
+        output = '<job_info/>' if command[0] == 'qstat' else next(accounting)
+        return subprocess.CompletedProcess(command, 0, output, '')
+
+    assert scheduler.age_states(['10'], run=query) == {}
+    assert scheduler.age_states(['10'], run=query) == {
+        '10': {'state': 'COMPLETED', 'exit_code': '0:0', 'source': 'qacct'},
+    }
+
+
 def test_age_allocation_does_not_multiply_total_memory_twice(monkeypatch):
     monkeypatch.setenv('NSLOTS', '4')
     monkeypatch.setenv('PHENORADAR_TASK_MEM_MB', '128000')

@@ -255,7 +255,10 @@ def age_states(identifiers, run=None):
             task = fields.get('taskid', '')
             identifier = base + ('_' + task if task.isdigit() and int(task) else '')
             if identifier in pending:
-                success = fields['exit_status'] == '0' and fields['failed'].split()[0] == '0'
+                failed = fields['failed'].split()[0]
+                if failed in {'24', '25', '30'}:
+                    continue  # AGE records migration and rescheduling before the final attempt.
+                success = fields['exit_status'] == '0' and failed == '0'
                 result[identifier] = {'state': 'COMPLETED' if success else 'FAILED',
                                       'exit_code': '0:0' if success else fields['exit_status'] + ':1',
                                       'source': 'qacct'}
