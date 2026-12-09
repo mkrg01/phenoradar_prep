@@ -17,6 +17,7 @@ import time
 import uuid
 import xml.etree.ElementTree as ET
 
+from age_accounting import ACCOUNTING_TIMEOUT, query_recent_job
 from common import now, write_json
 
 
@@ -234,7 +235,12 @@ def age_states(identifiers, run=None):
                 break
     pending = set(identifiers) - result.keys()
     for base in sorted({identifier.split('_')[0] for identifier in pending}):
-        response = run(['qacct', '-j', base], capture_output=True, text=True, timeout=10)
+        response = query_recent_job(base, run=run) if base in pending else None
+        if response is None:
+            try:
+                response = run(['qacct', '-j', base], capture_output=True, text=True, timeout=ACCOUNTING_TIMEOUT)
+            except (OSError, subprocess.SubprocessError):
+                continue  # Keep the status of other jobs when one lookup is unavailable.
         if response.returncode:
             continue  # Accounting may lag; unknown is not success.
         for block in re.split(r'^=+\s*$', response.stdout, flags=re.M):
@@ -243,7 +249,8 @@ def age_states(identifiers, run=None):
                 parts = line.split(None, 1)
                 if len(parts) == 2:
                     fields[parts[0]] = parts[1].strip()
-            if fields.get('jobnumber') != base or 'exit_status' not in fields or 'failed' not in fields:
+            if (fields.get('jobnumber') != base or 'exit_status' not in fields or 'failed' not in fields
+                    or fields.get('pe_taskid', 'NONE').upper() not in {'NONE', 'UNDEFINED'}):
                 continue
             task = fields.get('taskid', '')
             identifier = base + ('_' + task if task.isdigit() and int(task) else '')

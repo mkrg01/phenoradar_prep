@@ -123,6 +123,50 @@ def test_accounting_distinguishes_live_failed_and_unknown_tasks():
     assert commands.count(['qacct', '-j', '10']) == 1
 
 
+def test_age_uses_recent_accounting_for_single_jobs(tmp_path, monkeypatch):
+    monkeypatch.setenv('SGE_ROOT', str(tmp_path))
+    monkeypatch.setenv('SGE_CELL', 'test-cell')
+    accounting = tmp_path / 'test-cell/common/accounting'
+    accounting.parent.mkdir(parents=True)
+    owner = os.fsencode(scheduler.pwd.getpwuid(os.getuid()).pw_name)
+
+    def record(owner, job, end=b'\n'):
+        fields = [b'0'] * 37
+        fields[3], fields[5] = owner, job
+        return b':'.join(fields) + end
+
+    recent = record(owner, b'10')
+    accounting.write_bytes(record(owner + b'-other', b'10') + record(owner, b'100')
+                           + recent + record(owner, b'10', end=b''))
+
+    def query(command, **kwargs):
+        if command[0] == 'qstat':
+            return subprocess.CompletedProcess(command, 0, '<job_info/>', '')
+        assert command[:2] == ['qacct', '-f'] and command[-2:] == ['-j', '10']
+        assert Path(command[2]).read_bytes() == recent
+        output = ('=====\njobnumber 10\ntaskid undefined\npe_taskid NONE\nfailed 0\nexit_status 0\n'
+                  '=====\njobnumber 10\ntaskid undefined\npe_taskid 1.node\nfailed 7\nexit_status 9\n')
+        return subprocess.CompletedProcess(command, 0, output, '')
+
+    assert scheduler.age_states(['10'], run=query)['10']['state'] == 'COMPLETED'
+
+
+def test_age_falls_back_to_native_accounting_and_preserves_other_states(monkeypatch):
+    monkeypatch.delenv('SGE_ROOT', raising=False)
+
+    def query(command, **kwargs):
+        if command[0] == 'qstat':
+            return subprocess.CompletedProcess(command, 0, '<job_info/>', '')
+        assert command[:2] == ['qacct', '-j'] and kwargs['timeout'] > 10
+        if command[-1] == '10':
+            raise subprocess.TimeoutExpired(command, kwargs['timeout'])
+        return subprocess.CompletedProcess(command, 0, '=====\njobnumber 20\nfailed 0\nexit_status 0\n', '')
+
+    assert scheduler.age_states(['10', '20'], run=query) == {
+        '20': {'state': 'COMPLETED', 'exit_code': '0:0', 'source': 'qacct'},
+    }
+
+
 def test_age_allocation_does_not_multiply_total_memory_twice(monkeypatch):
     monkeypatch.setenv('NSLOTS', '4')
     monkeypatch.setenv('PHENORADAR_TASK_MEM_MB', '128000')
