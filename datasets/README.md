@@ -7,6 +7,7 @@ commands.
 | Dataset | Scope |
 | --- | --- |
 | [angiosperm_leaf](angiosperm_leaf/README.md) | One leaf RNA-seq run per submitted NCBI TaxID |
+| [angiosperm_root](angiosperm_root/README.md) | One root RNA-seq run per submitted NCBI TaxID |
 
 Complete [installation](../docs/running.md#installation-and-normal-execution)
 and run commands from the repository root. `run_metadata.sh` defaults to
