@@ -8,12 +8,17 @@ See the [shared selection policy](../README.md#selection-policy).
 ## Updating metadata
 
 Activate the [host environment](../../docs/running.md#installation-and-normal-execution)
-or set `WORKFLOW_PYTHON` to a Python with PyYAML. From the repository root, submit
-on HGC and load Apptainer on the compute node:
+or set `WORKFLOW_PYTHON` to a Python with PyYAML. On HGC, make the
+[pinned GeneGalleon SIF](../../docs/datasets.md#pinned-genegalleon-source-and-sif)
+available in the cache before submitting if the installed setuid Apptainer
+cannot convert OCI images with the required compression limits.
+
+Submit from the repository root. AMALGKIT reads the full SRA table back into
+memory when validating the written file.
 
 ```bash
 qsub -cwd -V -S /bin/bash -N angiosperm_root_metadata \
-  -pe def_slot 4 -l s_vmem=32000M,h_rt=259200 <<'JOB'
+  -pe def_slot 4 -l s_vmem=64000M,h_rt=172800 <<'JOB'
 set -eo pipefail
 source /etc/profile.d/modules.sh
 module use /usr/local/package/modulefiles/
