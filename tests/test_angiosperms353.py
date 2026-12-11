@@ -515,6 +515,7 @@ def test_screen_config_skips_work_and_replots_exact_cutoff(sample_project):
     labels = [element.text for element in plot.findall('.//svg:text', ns)]
     assert labels.index('Genus') < labels.index('Family')
     assert labels.count('20% threshold') == 1
+    assert labels.count('Votes supporting the reported taxon (%)') == 1
     assert '1 assessed, 1 discordant, 1 unassessed' in labels
     thresholds = [path.get('style', '') for path in plot.findall('.//svg:path', ns)
                   if 'stroke: #b22222' in path.get('style', '')]

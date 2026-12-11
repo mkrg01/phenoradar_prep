@@ -506,7 +506,7 @@ def plot_support(output, summaries, cutoff):
             ax.yaxis.set_major_locator(MaxNLocator(nbins=4, integer=True))
             ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
             ax.tick_params(length=2.5, width=0.55, labelsize=8, labelbottom=index >= len(ordered) - columns)
-        fig.supxlabel('Reported taxon vote share (%)', fontsize=9)
+        fig.supxlabel('Votes supporting the reported taxon (%)', fontsize=9)
         fig.supylabel('Number of runs', fontsize=9)
         guide = Line2D([], [], label=f'{percent.normalize():f}% threshold', **threshold_style)
         fig.legend(handles=[guide], loc='outside upper right', frameon=False)
