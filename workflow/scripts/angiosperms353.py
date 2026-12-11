@@ -471,6 +471,7 @@ def plot_support(output, summaries, cutoff):
     threshold_style = dict(color='#B22222', linestyle='--', linewidth=0.75)
     style = {
         'svg.fonttype': 'none',
+        'pdf.fonttype': 42,
         'font.family': 'sans-serif',
         'font.sans-serif': ['Nimbus Sans', 'Helvetica', 'Arial', 'Liberation Sans', 'DejaVu Sans'],
         'font.size': 8,
@@ -480,7 +481,8 @@ def plot_support(output, summaries, cutoff):
         'axes.spines.right': False,
         'axes.grid': False,
     }
-    path = output / 'registered_support_by_rank.svg'
+    svg = output / 'registered_support_by_rank.svg'
+    pdf = svg.with_suffix('.pdf')
     with plt.rc_context(style):
         fig, axes = plt.subplots(panel_rows, columns, figsize=(90 * columns / 25.4, 40 * panel_rows / 25.4),
                                  sharex=True, layout='constrained', squeeze=False)
@@ -509,11 +511,15 @@ def plot_support(output, summaries, cutoff):
         guide = Line2D([], [], label=f'{percent.normalize():f}% threshold', **threshold_style)
         fig.legend(handles=[guide], loc='outside upper right', frameon=False)
         try:
-            with atomic_writer(path, 'wb') as handle:
+            with atomic_writer(svg, 'wb') as handle:
                 fig.savefig(handle, format='svg')
+            # Use TrueType fonts for PDF embedding because Nimbus Sans can be OpenType CFF.
+            with plt.rc_context({'font.sans-serif': ['Liberation Sans', 'DejaVu Sans']}):
+                with atomic_writer(pdf, 'wb') as handle:
+                    fig.savefig(handle, format='pdf')
         finally:
             plt.close(fig)
-    return path
+    return svg, pdf
 
 
 def taxonomy_table_rows(summaries):
@@ -577,7 +583,7 @@ def write_taxonomy_table_notes(path, cutoff, min_loci, method):
 
 
 def write_report(output, summaries, cutoff, method='angiosperms353', *, min_loci=50):
-    plot = plot_support(output, summaries, cutoff)
+    plots = plot_support(output, summaries, cutoff)
     write_tsv(output / 'summary.tsv', SUMMARY_FIELDS, summaries)
     table_name = 'taxonomy_summary'
     write_tsv(output / f'{table_name}.tsv', TAXONOMY_TABLE_FIELDS, taxonomy_table_rows(summaries))
@@ -588,7 +594,7 @@ def write_report(output, summaries, cutoff, method='angiosperms353', *, min_loci
               [dict(accession=row['run'], taxid=row['taxid'], reason=exclusion_reason(row, method))
                for row in summaries if row['status'] == 'discordant'])
     return dict(summary=record(output / 'summary.tsv'), **tables,
-                plots={plot.name: record(plot)},
+                plots={plot.name: record(plot) for plot in plots},
                 exclusion_candidates=record(output / 'exclusion_candidates.tsv'))
 
 

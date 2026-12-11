@@ -78,7 +78,7 @@ succeed.
 | `summary.tsv`, `screen.json` | Machine-readable results, inputs, versions, and settings |
 | `loci.tsv` | Per-marker evidence at the assessment rank |
 | `exclusion_candidates.tsv` | Flagged run accessions |
-| `registered_support_by_rank.svg` | Histograms of reported-taxon vote share by assessment rank, with a dashed red line at the configured cutoff |
+| `registered_support_by_rank.svg`, `registered_support_by_rank.pdf` | Histograms of reported-taxon vote share by assessment rank, with a dashed red line at the configured cutoff |
 
 Ranks are assessed from genus through order. By default, the first rank with at
 least 50 comparable loci determines the decision, using all comparable loci at that

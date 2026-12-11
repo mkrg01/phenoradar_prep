@@ -506,8 +506,10 @@ def test_screen_config_skips_work_and_replots_exact_cutoff(sample_project):
     assert receipt['settings']['max_registered_support'] == '0.2'
     assert receipt['source_screen']['path'] == str(src / 'screen.json')
     name = 'registered_support_by_rank.svg'
-    assert set(receipt['plots']) == {name}
+    pdf = 'registered_support_by_rank.pdf'
+    assert set(receipt['plots']) == {name, pdf}
     assert sorted(path.name for path in (root / 'report').glob('*.svg')) == [name]
+    assert qc.verify(receipt['plots'][pdf]).read_bytes().startswith(b'%PDF-')
     plot = ET.parse(qc.verify(receipt['plots'][name]))
     ns = {'svg': 'http://www.w3.org/2000/svg'}
     labels = [element.text for element in plot.findall('.//svg:text', ns)]
