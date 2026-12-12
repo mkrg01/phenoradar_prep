@@ -23,7 +23,7 @@ from layout import (ORTHOGROUP_MAPPING, ORTHOGROUP_EXPRESSION, ORTHOGROUP_ALIGNM
 # Share workflow dependencies and the completed export's code provenance.
 EXPORT_CODE = (
     "filter_species.py", "filter_species_phylogeny.py", "contrast_pairs.py", "expanded_pair_clades.py",
-    "plot_contrast_tree.py", "plot_circular_contrast_tree.py", "plot_phylogenetic_block_summary.py",
+    "plot_contrast_tree.py", "plot_circular_block_tree.py", "plot_phylogenetic_block_summary.py",
     "figure_colors.py", "contrast_metadata.py",
     "species_traits.py", "sample_identity.py",
     "phylogeny_root.py", "nwkit_runtime.py", "phylogeny_outgroup.py", "phenoradar_metadata.py",
@@ -551,10 +551,9 @@ def export_contrast(job, branch, trait, seed):
     clade_tree = out / f"{TRAIT_CLADE_TREE}.nwk"
     dated = job.source / branch / "dating/species_tree.dated.nwk"
     dated_tree = job.input(dated) if dated.is_file() else None
-    plot(clade_tree, out / "species_metadata.tsv", out / "summary.json", out, samples=samples, dated_tree=dated_tree)
     tips = dated.with_suffix(".tips.tsv")
     plot(clade_tree, out / "species_metadata.tsv", out / "summary.json", out, samples=samples,
-         expanded=True, dated_tree=dated_tree, taxonomy_tips=job.input(tips) if tips.is_file() else None)
+         dated_tree=dated_tree, taxonomy_tips=job.input(tips) if tips.is_file() else None)
     job.counts[f"{branch}_contrast"] = {k: report[k] for k in
                                        ["source_species", "retained_species", "observed_species", "contrast_pairs"]}
 

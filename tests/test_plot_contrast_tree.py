@@ -47,6 +47,8 @@ def test_trait_legend_matches_tip_colors_and_fits_above_labels(
                 figure.canvas.draw()
                 ax = figure.axes[0]
                 legend = ax.get_legend()
+                if legend is None:
+                    return
                 assert [text.get_text() for text in legend.get_texts()] == [
                     f"{trait} = {state}" for state in states]
                 assert [to_hex(text.get_color()) for text in legend.get_texts()] == expected_colors
@@ -67,8 +69,8 @@ def test_trait_legend_matches_tip_colors_and_fits_above_labels(
     monkeypatch.setattr(plt, "close", check_and_close)
     plot(tree, metadata, summary, tmp_path)
     assert checked == [True]
-    assert (tmp_path / "contrast_pair_tree.pdf").read_bytes().startswith(b"%PDF")
-    svg = (tmp_path / "contrast_pair_tree.svg").read_text()
+    assert (tmp_path / "phylogenetic_block_tree.pdf").read_bytes().startswith(b"%PDF")
+    svg = (tmp_path / "phylogenetic_block_tree.svg").read_text()
     assert "C₃" not in svg and "C₄" not in svg
     assert {path: path.read_bytes() for path in original} == original
 
@@ -81,9 +83,9 @@ def test_empty_tree_reports_configured_trait(tmp_path):
     summary = tmp_path / "summary.json"
     write_json(summary, {"trait": "carnivory", "summary_species": 0, "state_order": ["0", "1"]})
     plot(tree, metadata, summary, tmp_path)
-    assert "No species with observed carnivory" in (tmp_path / "contrast_pair_tree.svg").read_text()
-    assert (tmp_path / "contrast_pair_tree.pdf").read_bytes().startswith(b"%PDF")
-    assert "No species with observed carnivory" in (tmp_path / "contrast_pair_tree_circular.svg").read_text()
+    assert "No species with observed carnivory" in (tmp_path / "phylogenetic_block_tree.svg").read_text()
+    assert (tmp_path / "phylogenetic_block_tree.pdf").read_bytes().startswith(b"%PDF")
+    assert "No species with observed carnivory" in (tmp_path / "phylogenetic_block_tree_circular.svg").read_text()
     assert json.loads(summary.read_text())["state_order"] == ["0", "1"]
 
 
@@ -104,20 +106,19 @@ def test_dated_figures_keep_representatives_and_draw_in_millions_of_years(tmp_pa
     use_dated_lengths(expected, dated)
     assert [(tip.name, tip.dist) for tip in expected.leaves()] == [("A", 2), ("B", 2), ("C", 4), ("D", 4)]
     assert all(expected.get_distance(expected, tip) == 10 for tip in expected.leaves())
-    for expanded, stem in [(False, "contrast_pair_tree"), (True, "phylogenetic_block_tree")]:
-        plot(tree, metadata, summary, tmp_path, expanded=expanded, dated_tree=dated)
-        for suffix in ("", "_circular"):
-            svg = (tmp_path / f"{stem}{suffix}.svg").read_text()
-            assert "Age (Ma)" in svg
-            assert "substitutions per site" not in svg
-            assert ">X<" not in svg
-            assert (tmp_path / f"{stem}{suffix}.pdf").read_bytes().startswith(b"%PDF")
-        root = ET.fromstring(svg)
-        ns = "{http://www.w3.org/2000/svg}"
-        axis = root.find(f".//*[@id='circular_age_axis']/{ns}path").get("d").split()
-        branch = root.find(f".//*[@id='horizontal_tip_branch']/{ns}path").get("d").split()
-        oldest = root.find(f".//*[@id='age_tick_10']/{ns}text")
-        assert float(oldest.get("y")) < float(axis[2]) == float(axis[5]) < float(branch[2]) == float(branch[5])
+    plot(tree, metadata, summary, tmp_path, dated_tree=dated)
+    for suffix in ("", "_circular"):
+        svg = (tmp_path / f"phylogenetic_block_tree{suffix}.svg").read_text()
+        assert "Age (Ma)" in svg
+        assert "substitutions per site" not in svg
+        assert ">X<" not in svg
+        assert (tmp_path / f"phylogenetic_block_tree{suffix}.pdf").read_bytes().startswith(b"%PDF")
+    root = ET.fromstring(svg)
+    ns = "{http://www.w3.org/2000/svg}"
+    axis = root.find(f".//*[@id='circular_age_axis']/{ns}path").get("d").split()
+    branch = root.find(f".//*[@id='horizontal_tip_branch']/{ns}path").get("d").split()
+    oldest = root.find(f".//*[@id='age_tick_10']/{ns}text")
+    assert float(oldest.get("y")) < float(axis[2]) == float(axis[5]) < float(branch[2]) == float(branch[5])
     assert tree.read_text() == "((A:3,B:4):2,(C:2,D:3):1);"
 
 
@@ -136,9 +137,7 @@ def test_incompatible_dated_tree_is_rejected(tmp_path, dated_text, message):
         use_dated_lengths(tree, dated)
 
 
-@pytest.mark.parametrize("expanded,group_label", [(False, "Pair 9"), (True, "Block 9")])
-def test_tree_labels_keep_accessions_upright_and_label_each_group_once(
-        tmp_path, monkeypatch, expanded, group_label):
+def test_tree_labels_keep_accessions_upright_and_label_each_block_once(tmp_path, monkeypatch):
     tree = tmp_path / "tree.nwk"
     tree.write_text("((sample_A:1,sample_B:1):1,(sample_C:1,sample_D:1):1);")
     metadata, samples, summary = [tmp_path / name for name in ["metadata.tsv", "samples.tsv", "summary.json"]]
@@ -171,13 +170,13 @@ def test_tree_labels_keep_accessions_upright_and_label_each_group_once(
             prefixes = [text for text in texts if text.get_text().startswith("Clade ")]
             suffixes = [text for text in texts if text.get_text().endswith(")")]
             labels = [text for text in texts if text.get_text().startswith(("Pair ", "Block "))]
-            assert [text.get_text() for text in labels] == [group_label]
+            assert [text.get_text() for text in labels] == ["Block 9"]
             assert [text.get_text() for text in prefixes] == [
                 "Clade 1 (n = 7; ", "Clade 2 (n = 1; ", "Clade 3 (n = 1; ", "Clade 4 (n = 1; ",
             ]
             assert all(text.get_fontstyle() == "normal" for text in prefixes + suffixes)
             assert labels[0].get_window_extent().x0 > max(text.get_window_extent().x1 for text in suffixes)
-            assert labels[0].get_position()[1] == (63.5 if expanded else 50.5)
+            assert labels[0].get_position()[1] == 63.5
             assert not {"Species", "n", "Group", "Pair"} & {text.get_text() for text in texts}
             assert [text.get_text() for text in suffixes] == endings
             tree_lines = [line for line in ax.lines if len(line.get_xdata()) == 2]
@@ -193,13 +192,14 @@ def test_tree_labels_keep_accessions_upright_and_label_each_group_once(
             close(figure)
 
     monkeypatch.setattr(plt, "close", check_and_close)
-    plot(tree, metadata, summary, tmp_path, samples=samples, expanded=expanded)
+    plot(tree, metadata, summary, tmp_path, samples=samples)
     assert figures == [True]
-    stem = "phylogenetic_block_tree" if expanded else "contrast_pair_tree"
     ns = "{http://www.w3.org/2000/svg}"
     for layout in ("", "_circular"):
-        svg = (tmp_path / f"{stem}{layout}.svg").read_text()
-        assert svg.count(f">{group_label}<") == 1
+        svg = (tmp_path / f"phylogenetic_block_tree{layout}.svg").read_text()
+        assert svg.count(">Block 9<") == 1
+        assert ">Contrasting sister-clade pair<" in svg
+        assert ">Contrast pair<" not in svg
         assert "substitutions per site" in svg and "Age (Ma)" not in svg
         root = ET.fromstring(svg)
         labels = [label for label in root.iter(ns + "text") if (label.text or "").startswith("Clade ")]

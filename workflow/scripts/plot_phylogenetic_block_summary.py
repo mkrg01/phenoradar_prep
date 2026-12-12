@@ -1,7 +1,7 @@
 """Draw one row per phylogenetic block with selected representatives and counts."""
 
 from figure_colors import PHYLOGENETIC_BLOCK_BACKGROUND, PHYLOGENETIC_BLOCK_COLOR
-from plot_circular_contrast_tree import substitution_scale
+from plot_circular_block_tree import substitution_scale
 
 
 def draw_rectangular_scale(ax, left, width, maximum, dated):

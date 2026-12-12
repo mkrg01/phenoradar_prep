@@ -114,33 +114,6 @@ def contrast_plot_dating_flag(wc, input):
     return "--dated-tree" if input.dated else ""
 
 
-rule plot_contrast_tree:
-    wildcard_constraints: contrast_branch=CONTRAST_BRANCH_PATTERN
-    input:
-        tree=f"{OUT}/{{contrast_branch}}/{TRAIT_CLADE_TREE}.nwk",
-        dated=contrast_plot_dated_tree,
-        metadata=f"{OUT}/{{contrast_branch}}/species_metadata.tsv",
-        summary=f"{OUT}/{{contrast_branch}}/summary.json",
-        samples=f"{META}/samples.tsv",
-        code=f"{SCRIPTS}/plot_contrast_tree.py",
-        helpers=[f"{SCRIPTS}/{name}.py" for name in ["common", "phylogeny_outgroup", "sample_identity",
-                                                   "expanded_pair_clades", "contrast_metadata", "figure_colors",
-                                                   "plot_circular_contrast_tree", "plot_phylogenetic_block_summary"]]
-    output:
-        pdf=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.pdf",
-        svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}.svg",
-        circular_pdf=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}{CIRCULAR_SUFFIX}.pdf",
-        circular_svg=f"{OUT}/{{contrast_branch}}/{CONTRAST_PAIR_TREE}{CIRCULAR_SUFFIX}.svg"
-    params: outdir=f"{OUT}/{{contrast_branch}}", dating_flag=contrast_plot_dating_flag
-    conda: "../envs/dating.yaml"
-    resources: mem_mb=4000
-    log: f"{LOG}/{{contrast_branch}}/plot.log"
-    shell:
-        "{PYTHON:q} {input.code:q} --tree {input.tree:q} --metadata {input.metadata:q} "
-        "--summary {input.summary:q} --samples {input.samples:q} {params.dating_flag} {input.dated:q} "
-        "--outdir {params.outdir:q} > {log:q} 2>&1"
-
-
 rule plot_expanded_pair_tree:
     wildcard_constraints: contrast_branch=CONTRAST_BRANCH_PATTERN
     input:
@@ -152,7 +125,7 @@ rule plot_expanded_pair_tree:
         samples=f"{META}/samples.tsv",
         code=f"{SCRIPTS}/plot_contrast_tree.py",
         helpers=[f"{SCRIPTS}/{name}.py" for name in ["common", "sample_identity", "expanded_pair_clades",
-                                                   "contrast_metadata", "figure_colors", "plot_circular_contrast_tree",
+                                                   "contrast_metadata", "figure_colors", "plot_circular_block_tree",
                                                    "plot_phylogenetic_block_summary"]]
     output:
         pdf=f"{OUT}/{{contrast_branch}}/{PHYLOGENETIC_BLOCK_TREE}.pdf",
@@ -170,7 +143,7 @@ rule plot_expanded_pair_tree:
     shell:
         "{PYTHON:q} {input.code:q} --tree {input.tree:q} --metadata {input.metadata:q} "
         "--summary {input.summary:q} --samples {input.samples:q} {params.dating_flag} {input.dated:q} "
-        "{params.taxonomy_flag} {input.taxonomy:q} --expanded --outdir {params.outdir:q} > {log:q} 2>&1"
+        "{params.taxonomy_flag} {input.taxonomy:q} --outdir {params.outdir:q} > {log:q} 2>&1"
 
 
 rule identify_phylogeny_contrast_pairs:

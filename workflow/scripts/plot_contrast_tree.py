@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw compressed contrast trees without rerunning selection or inference."""
+"""Draw phylogenetic block trees without rerunning selection or inference."""
 import argparse
 from collections import Counter, defaultdict
 from io import BytesIO
@@ -9,14 +9,14 @@ from pathlib import Path
 from xml.dom import XML_NAMESPACE, minidom
 
 from common import read_tsv
-from contrast_metadata import (BLOCK_COLUMN, BLOCK_SUMMARY_TREE, CIRCULAR_SUFFIX, CONTRAST_PAIR_TREE,
+from contrast_metadata import (BLOCK_COLUMN, BLOCK_SUMMARY_TREE, CIRCULAR_SUFFIX, CONTRAST_PAIR_LABEL,
                                PHYLOGENETIC_BLOCK_TREE, canonical_rows)
 from expanded_pair_clades import COLUMN, clade_roots
 from figure_colors import (
     BINARY_TRAIT_COLORS, CONTRAST_PAIR_COLOR, PHYLOGENETIC_BLOCK_BACKGROUND,
     PHYLOGENETIC_BLOCK_COLOR,
 )
-from plot_circular_contrast_tree import LABEL_SIZE, TIP_LABEL_ID, draw_circular_tree
+from plot_circular_block_tree import LABEL_SIZE, TIP_LABEL_ID, draw_circular_tree
 from plot_phylogenetic_block_summary import draw_block_summary, draw_rectangular_scale
 from sample_identity import species_id
 
@@ -128,8 +128,11 @@ def save_tree_figure(fig, outdir, stem):
         (output / f"{stem}_id.{extension}").unlink(missing_ok=True)
 
 
-def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tree=None, taxonomy_tips=None):
-    """Draw rectangular and circular phylograms with trait-clade and group labels."""
+def plot(tree, metadata, summary, outdir, samples=None, expanded=True, dated_tree=None, taxonomy_tips=None):
+    """Draw block phylograms and a block summary.
+
+    Accept expanded for callers of the former two-mode renderer.
+    """
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -139,7 +142,7 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
     from matplotlib.textpath import TextToPath
     from ete4 import Tree
     info = json.loads(Path(summary).read_text())
-    stem = PHYLOGENETIC_BLOCK_TREE if expanded else CONTRAST_PAIR_TREE
+    stem = PHYLOGENETIC_BLOCK_TREE
     circular_stem = stem + CIRCULAR_SUFFIX
     metadata_rows = canonical_rows(read_tsv(metadata), trait_clades=True)
     rows = {r["species"]: r for r in metadata_rows if r["is_representative"] == "1"}
@@ -153,8 +156,7 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
         try:
             save_tree_figure(fig, outdir, stem)
             save_tree_figure(fig, outdir, circular_stem)
-            if expanded:
-                save_tree_figure(fig, outdir, BLOCK_SUMMARY_TREE)
+            save_tree_figure(fig, outdir, BLOCK_SUMMARY_TREE)
         finally:
             plt.close(fig)
         return
@@ -173,13 +175,12 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
     clades = paired_clades(phy, rows)
     paired_nodes = {node for root in clades.values() for node in root.traverse()}
     paired_edges = {node for root in clades.values() for node in root.descendants()}
-    expanded_roots = clade_roots(phy, rows) if expanded else {}
+    expanded_roots = clade_roots(phy, rows)
     expanded_nodes = {node for root in expanded_roots.values() for node in root.traverse()}
     expanded_edges = {node for root in expanded_roots.values() for node in root.descendants()}
-    if expanded:
-        expected = {tip.name: pair for pair, root in expanded_roots.items() for tip in root.leaves()}
-        if any(row.get(COLUMN, "") != expected.get(name, "") for name, row in rows.items()):
-            raise ValueError("expanded-pair plot assignments differ from maximal clades")
+    expected = {tip.name: pair for pair, root in expanded_roots.items() for tip in root.leaves()}
+    if any(row.get(COLUMN, "") != expected.get(name, "") for name, row in rows.items()):
+        raise ValueError("expanded-pair plot assignments differ from maximal clades")
     sample_rows = defaultdict(list)
     for row in read_tsv(samples) if samples else []:
         sample_rows[row["species"]].append(row)
@@ -231,9 +232,7 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
 
     tip_labels = measure_labels(upright, italic)
     tip_width = max(sum(width for _, _, width in parts) for parts in tip_labels.values())
-    margin, gap, row_height, legend_height = 12, 10, 13, 58
-    if expanded:
-        legend_height += 18
+    margin, gap, row_height, legend_height = 12, 10, 13, 76
     tree_width = max(180, 7.2 * 72 - margin * 2 - gap - tip_width)
     name_x = margin + tree_width + gap
     legend_entries = [text_width(label, upright) + 30 for label, _ in trait_legend]
@@ -242,7 +241,7 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
     extra_legend_height = 16 * (len(states) - legend_columns)
     legend_height += extra_legend_height
     legend_width = max(sum(legend_entries) if inline_legend else max(legend_entries),
-                       text_width("Contrast pair", upright) + 24 if clades else 0,
+                       text_width(CONTRAST_PAIR_LABEL, upright) + 24 if clades else 0,
                        text_width("Phylogenetic block", upright) + 24 if expanded_roots else 0)
     height = (len(tips) - 1) * row_height + 44 + margin + legend_height
     maximum = max(distance.values())
@@ -252,10 +251,7 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
         if not node.is_leaf:
             y[node] = sum(y[c] for c in node.children) / len(node.children)
 
-    group_roots = expanded_roots if expanded else clades
-    group_title = "Block" if expanded else "Pair"
-    group_color = PHYLOGENETIC_BLOCK_COLOR if expanded else CONTRAST_PAIR_COLOR
-    labeled_roots = {f"{group_title} {group_id}": root for group_id, root in group_roots.items()}
+    labeled_roots = {f"Block {block_id}": root for block_id, root in expanded_roots.items()}
     groups = []
     for label, root in labeled_roots.items():
         positions = [y[tip] for tip in root.leaves()]
@@ -280,16 +276,15 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
         ax = fig.add_axes([0, 0, 1, 1], xlim=(0, width), ylim=(0, height))
         ax.set_axis_off()
         for label, bottom, top in groups:
-            if expanded:
-                ax.fill_betweenx([bottom - row_height * 0.46, top + row_height * 0.46],
-                                 x[labeled_roots[label]], bracket_x + 2,
-                                 facecolor=PHYLOGENETIC_BLOCK_BACKGROUND, alpha=0.76,
-                                 linewidth=0, zorder=0)
+            ax.fill_betweenx([bottom - row_height * 0.46, top + row_height * 0.46],
+                             x[labeled_roots[label]], bracket_x + 2,
+                             facecolor=PHYLOGENETIC_BLOCK_BACKGROUND, alpha=0.76,
+                             linewidth=0, zorder=0)
             low, high = bottom - row_height * 0.32, top + row_height * 0.32
             ax.plot([bracket_x - 4, bracket_x, bracket_x, bracket_x - 4], [low, low, high, high],
-                    color=group_color, linewidth=0.7)
+                    color=PHYLOGENETIC_BLOCK_COLOR, linewidth=0.7)
             ax.text(group_x, (bottom + top) / 2, label, fontproperties=upright,
-                    va="center", color=group_color)
+                    va="center", color=PHYLOGENETIC_BLOCK_COLOR)
         for node in phy.traverse():
             if node.children:
                 ax.plot([x[node]] * 2, [min(y[c] for c in node.children), max(y[c] for c in node.children)],
@@ -315,7 +310,7 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
             text.set_color(color)
         if clades:
             handles = [Line2D([], [], color=CONTRAST_PAIR_COLOR, linewidth=0.7)]
-            names = ["Contrast pair"]
+            names = [CONTRAST_PAIR_LABEL]
             if expanded_roots:
                 handles.append(Line2D([], [], color=PHYLOGENETIC_BLOCK_COLOR, linewidth=0.7))
                 names.append("Phylogenetic block")
@@ -334,33 +329,31 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=False, dated_tr
         branch_colors = [{node: branch_color(node, pair, block) for node in distance}
                          for pair, block in [(paired_nodes, expanded_nodes), (paired_edges, expanded_edges)]]
         fig = draw_circular_tree(phy, distance, measure_labels(upright, italic), tip_colors,
-                                 labeled_roots, group_color, branch_colors, trait_legend,
-                                 expanded=expanded, dated=bool(dated_tree))
+                                 labeled_roots, branch_colors, trait_legend, dated=bool(dated_tree))
         try:
             save_tree_figure(fig, outdir, circular_stem)
         finally:
             plt.close(fig)
 
-        if expanded:
-            annotations = {}
-            reference_title = ""
-            if expanded_roots:
-                reference_state = state_order[-1]
-                reference_title = f"Representative ({headings[reference_state][0]})"
-                families = {row["species"]: row["family"] for row in read_tsv(taxonomy_tips)} if taxonomy_tips else {}
-                counts = Counter((row.get(BLOCK_COLUMN), row[info["trait"]]) for row in metadata_rows)
-                for block, pair in clades.items():
-                    tip, = (tip for tip in pair.leaves() if rows[tip.name][info["trait"]] == reference_state)
-                    name, scientific, _ = identities[tip]
-                    family = families.get(tip.name) or sample_rows.get(tip.name, [rows[tip.name]])[0].get("family", "")
-                    annotations[block] = (name, scientific, family, [counts[block, state] for state in state_order])
-            fig = draw_block_summary(phy, distance, expanded_roots, annotations,
-                                     [headings[state] for state in state_order if state in headings],
-                                     reference_title, dated=bool(dated_tree))
-            try:
-                save_tree_figure(fig, outdir, BLOCK_SUMMARY_TREE)
-            finally:
-                plt.close(fig)
+        annotations = {}
+        reference_title = ""
+        if expanded_roots:
+            reference_state = state_order[-1]
+            reference_title = f"Representative ({headings[reference_state][0]})"
+            families = {row["species"]: row["family"] for row in read_tsv(taxonomy_tips)} if taxonomy_tips else {}
+            counts = Counter((row.get(BLOCK_COLUMN), row[info["trait"]]) for row in metadata_rows)
+            for block, pair in clades.items():
+                tip, = (tip for tip in pair.leaves() if rows[tip.name][info["trait"]] == reference_state)
+                name, scientific, _ = identities[tip]
+                family = families.get(tip.name) or sample_rows.get(tip.name, [rows[tip.name]])[0].get("family", "")
+                annotations[block] = (name, scientific, family, [counts[block, state] for state in state_order])
+        fig = draw_block_summary(phy, distance, expanded_roots, annotations,
+                                 [headings[state] for state in state_order if state in headings],
+                                 reference_title, dated=bool(dated_tree))
+        try:
+            save_tree_figure(fig, outdir, BLOCK_SUMMARY_TREE)
+        finally:
+            plt.close(fig)
 
 
 if __name__ == "__main__":
@@ -368,7 +361,7 @@ if __name__ == "__main__":
     for name in ["tree", "metadata", "summary", "outdir"]:
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--samples", help="Sample manifest with explicit scientific_name and run columns")
-    parser.add_argument("--expanded", action="store_true", help="Draw separate expanded-pair clade figures")
+    parser.add_argument("--expanded", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--dated-tree", help="Use a matching dated species tree for plotted branch lengths")
     parser.add_argument("--taxonomy-tips", help="Use the family column of a matching dated-tree tips TSV")
     plot(**vars(parser.parse_args()))

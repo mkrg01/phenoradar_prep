@@ -1,7 +1,8 @@
-"""Draw contrast representatives and group labels on a circular tree."""
+"""Draw trait-clade representatives and phylogenetic blocks on a circular tree."""
 import math
 
-from figure_colors import CONTRAST_PAIR_COLOR, PHYLOGENETIC_BLOCK_BACKGROUND
+from contrast_metadata import CONTRAST_PAIR_LABEL
+from figure_colors import CONTRAST_PAIR_COLOR, PHYLOGENETIC_BLOCK_BACKGROUND, PHYLOGENETIC_BLOCK_COLOR
 
 
 INK = "#202020"
@@ -50,8 +51,8 @@ def draw_scale(ax, inner, outer, maximum, dated):
                 va="bottom", fontsize=LABEL_SIZE)
 
 
-def draw_circular_tree(tree, distance, tip_labels, tip_colors, groups, group_color,
-                       branch_colors, trait_legend, *, expanded, dated):
+def draw_circular_tree(tree, distance, tip_labels, tip_colors, groups,
+                       branch_colors, trait_legend, *, dated):
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
     from matplotlib.patches import Wedge
@@ -90,9 +91,10 @@ def draw_circular_tree(tree, distance, tip_labels, tip_colors, groups, group_col
     group_radius = tip_radius + tip_width + 6
     handles = [Line2D([], [], linewidth=0, label=label) for label, _ in trait_legend]
     if groups:
-        handles.append(Line2D([], [], color=CONTRAST_PAIR_COLOR, linewidth=0.8, label="Contrast pair"))
-        if expanded:
-            handles.append(Line2D([], [], color=group_color, linewidth=0.8, label="Phylogenetic block"))
+        handles.extend([
+            Line2D([], [], color=CONTRAST_PAIR_COLOR, linewidth=0.8, label=CONTRAST_PAIR_LABEL),
+            Line2D([], [], color=PHYLOGENETIC_BLOCK_COLOR, linewidth=0.8, label="Phylogenetic block"),
+        ])
     text_path = TextToPath()
     font = next(iter(tip_labels.values()))[0][1].copy()
     font.set_size(8)
@@ -106,15 +108,14 @@ def draw_circular_tree(tree, distance, tip_labels, tip_colors, groups, group_col
     ax.set_axis_off()
     for label, root in groups.items():
         low, high = first[root] - padding, min(0, last[root] + padding)
-        if expanded:
-            ax.add_patch(Wedge((0, 0), group_radius + 2, math.degrees(low), math.degrees(high),
-                               width=group_radius + 2 - radius[root], facecolor=PHYLOGENETIC_BLOCK_BACKGROUND,
-                               edgecolor="none", alpha=0.76, zorder=0))
-        arc(group_radius, low, high, group_color, 0.72)
+        ax.add_patch(Wedge((0, 0), group_radius + 2, math.degrees(low), math.degrees(high),
+                           width=group_radius + 2 - radius[root], facecolor=PHYLOGENETIC_BLOCK_BACKGROUND,
+                           edgecolor="none", alpha=0.76, zorder=0))
+        arc(group_radius, low, high, PHYLOGENETIC_BLOCK_COLOR, 0.72)
         for end in (low, high):
-            radial_line(group_radius - 4, group_radius, end, color=group_color, linewidth=0.72)
+            radial_line(group_radius - 4, group_radius, end, color=PHYLOGENETIC_BLOCK_COLOR, linewidth=0.72)
         middle = (low + high) / 2
-        ax.text(*polar(group_radius + 10, middle), label, color=group_color, fontsize=7.5,
+        ax.text(*polar(group_radius + 10, middle), label, color=PHYLOGENETIC_BLOCK_COLOR, fontsize=7.5,
                 rotation=upright(middle + math.pi / 2), rotation_mode="anchor", ha="center", va="center")
     for node in tree.traverse():
         if node.children:

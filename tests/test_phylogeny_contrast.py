@@ -191,8 +191,8 @@ def test_degenerate_subsets_clear_pairs_and_render(molecular_snapshot, tmp_path,
     assert all(r["contrast_pair_id"] == "" for r in meta)
     plot(out / "trait_clade_tree.nwk", out / "species_metadata.tsv", out / "summary.json", out,
          samples=source / "metadata/samples.tsv")
-    assert (out / "contrast_pair_tree.pdf").read_bytes().startswith(b"%PDF")
-    assert (out / "contrast_pair_tree.svg").is_file()
+    assert (out / "phylogenetic_block_tree.pdf").read_bytes().startswith(b"%PDF")
+    assert (out / "phylogenetic_block_tree.svg").is_file()
 
 
 def test_phenotyped_scope_and_different_pair_trait(molecular_snapshot, tmp_path):
@@ -218,7 +218,7 @@ def test_text_states_keep_source_order_after_exclusion(molecular_snapshot, tmp_p
     assert report["state_order"] == ["herbaceous", "woody"]
     assert report["contrast_pairs"] == 0
     plot(out / "trait_clade_tree.nwk", out / "species_metadata.tsv", out / "summary.json", out)
-    assert "woody" in (out / "contrast_pair_tree.svg").read_text()
+    assert "woody" in (out / "phylogenetic_block_tree.svg").read_text()
 
 
 def test_legacy_encoded_traits_round_trip_through_contrast_subset_and_validation(molecular_snapshot):
@@ -245,9 +245,9 @@ def test_legacy_encoded_traits_round_trip_through_contrast_subset_and_validation
     report = from_tree(**inputs(source, normalized), outdir=out, trait="carnivory", trait_labels=labels)
     assert report["trait_labels"] == labels
     plot(out / "trait_clade_tree.nwk", out / "species_metadata.tsv", out / "summary.json", out)
-    assert "present" in (out / "contrast_pair_tree.svg").read_text()
+    assert "present" in (out / "phylogenetic_block_tree.svg").read_text()
     validate(source, trait="carnivory")
-    assert (source / "phylogeny/all/contrast/contrast_pair_tree.pdf").is_file()
+    assert (source / "phylogeny/all/contrast/phylogenetic_block_tree.pdf").is_file()
     assert {row["carnivory"] for row in read_tsv(source / "metadata/species_metadata.tsv")} == {"", "0", "1"}
     before = state(source)
     export(source, ["E"], traits=traits, contrast_trait="carnivory")
@@ -258,8 +258,8 @@ def test_legacy_encoded_traits_round_trip_through_contrast_subset_and_validation
     assert (published / "metadata/trait_encoding.json").read_bytes() == encoding.read_bytes()
     subset = json.loads((source / "filtered/phylogeny/all/contrast/summary.json").read_text())
     assert subset["trait_labels"] == report["trait_labels"]
-    assert "run = R1, replicate_A" in (published / "phylogeny/all/contrast/contrast_pair_tree.svg").read_text()
-    assert (published / "phylogeny/all/contrast/contrast_pair_tree.pdf").is_file()
+    assert "run = R1, replicate_A" in (published / "phylogeny/all/contrast/phylogenetic_block_tree.svg").read_text()
+    assert (published / "phylogeny/all/contrast/phylogenetic_block_tree.pdf").is_file()
 
 
 @pytest.mark.parametrize("damage", ["duplicate_tip", "missing_tip", "wrong_root", "wrong_qc", "missing_score", "conflicting_score"])
@@ -375,7 +375,7 @@ def test_missing_figure_runs_only_plot_rule_on_frozen_inputs(molecular_snapshot,
         "trees": ["all"], "contrast_pairs": {"enabled": True}}}))
     environment = command_environment({"python": sys.executable})
     argv = [snakemake, "--snakefile", str(ROOT / "workflow/Snakefile"), "--configfile", str(cfg),
-            "--cores", "1", "--allowed-rules", "contrast_pairs", "plot_contrast_tree", "plot_expanded_pair_tree", "--", "contrast_pairs"]
+            "--cores", "1", "--allowed-rules", "contrast_pairs", "plot_expanded_pair_tree", "--", "contrast_pairs"]
 
     def run():
         process = subprocess.run(argv, cwd=workflow_project, env=environment, text=True,
@@ -384,20 +384,19 @@ def test_missing_figure_runs_only_plot_rule_on_frozen_inputs(molecular_snapshot,
         return process.stdout
 
     out = target / "phylogeny/all/contrast"
-    for stem in ["contrast_pair_tree", "phylogenetic_block_tree"]:
-        for ext in ["pdf", "svg"]:
-            (out / f"{stem}_id.{ext}").write_text("legacy detailed view")
+    for ext in ["pdf", "svg"]:
+        (out / f"phylogenetic_block_tree_id.{ext}").write_text("legacy detailed view")
     run()
-    for stem in ["contrast_pair_tree", "phylogenetic_block_tree"]:
-        for ext in ["pdf", "svg"]:
-            assert (out / f"{stem}.{ext}").is_file()
-            assert (out / f"{stem}_circular.{ext}").is_file()
-            assert not (out / f"{stem}_id.{ext}").exists()
-    assert "run = R1, replicate_A" in (out / "contrast_pair_tree.svg").read_text()
+    for ext in ["pdf", "svg"]:
+        assert (out / f"phylogenetic_block_tree.{ext}").is_file()
+        assert (out / f"phylogenetic_block_tree_circular.{ext}").is_file()
+        assert not (out / f"phylogenetic_block_tree_id.{ext}").exists()
+    assert not list(out.glob("contrast_pair_tree*"))
+    assert "run = R1, replicate_A" in (out / "phylogenetic_block_tree.svg").read_text()
     assert "Nothing to be done" in run()
-    (out / "contrast_pair_tree.pdf").unlink()
-    assert "plot_contrast_tree" in run()
-    assert (out / "contrast_pair_tree.pdf").is_file()
+    (out / "phylogenetic_block_tree.pdf").unlink()
+    assert "plot_expanded_pair_tree" in run()
+    assert (out / "phylogenetic_block_tree.pdf").is_file()
     (out / "phylogenetic_block_tree_circular.svg").unlink()
     assert "plot_expanded_pair_tree" in run()
     assert (out / "phylogenetic_block_tree_circular.svg").is_file()
@@ -407,11 +406,11 @@ def test_missing_figure_runs_only_plot_rule_on_frozen_inputs(molecular_snapshot,
     block_summary.unlink()
     assert "plot_expanded_pair_tree" in run()
     assert "substitutions per site" in block_summary.read_text()
-    assert "substitutions per site" in (out / "contrast_pair_tree.svg").read_text()
+    assert "substitutions per site" in (out / "phylogenetic_block_tree.svg").read_text()
     dated = target / "phylogeny/all/dating/species_tree.dated.nwk"
     dated.parent.mkdir()
     dated.write_text("(O:6,(((A:1,A2:1):1,B:2):3,(C:4,(D:1,E:1):3):1,U:5):1);\n")
     run()
-    for stem in ["contrast_pair_tree", "phylogenetic_block_tree", "phylogenetic_block_tree_summary"]:
+    for stem in ["phylogenetic_block_tree", "phylogenetic_block_tree_circular", "phylogenetic_block_tree_summary"]:
         assert "Age (Ma)" in (out / f"{stem}.svg").read_text()
     assert {path: state(target)[path] for path in before} == before

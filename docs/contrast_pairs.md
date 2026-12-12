@@ -84,9 +84,7 @@ Under `results/<build>/downstream/<analysis>/phylogeny/<tree>/contrast/`:
 | `phylogenetic_blocks.tsv` | Anchoring pairs, block membership counts, and both trait-state counts |
 | `trait_clade_tree.nwk`, `.all.tsv`, `.sampled.tsv` | One display tip per trait clade, plus full and sampled membership tables |
 | `contrastive.nwk`, `.all.tsv`, `.sampled.tsv` | Representative views of pair candidates, including unresolved candidates |
-| `contrast_pair_tree.pdf`, `.svg` | Representative tree with each orange contrast pair labeled at right |
 | `phylogenetic_block_tree.pdf`, `.svg` | Representative tree with violet block shading and each block labeled at right |
-| `contrast_pair_tree_circular.pdf`, `.svg` | Circular view of the same contrast pairs with trait-colored tip names |
 | `phylogenetic_block_tree_circular.pdf`, `.svg` | Circular view of the same blocks with trait-colored tip names |
 | `phylogenetic_block_tree_summary.pdf`, `.svg` | One row per block, with counts by trait state and the second state's contrast representative |
 | `summary.json` | Counts, settings, and provenance |
@@ -97,9 +95,9 @@ When several tree branches are selected, each has a separate pair-ID column in
 that table. See [input metadata](phenoradar_inputs.md#input-files).
 
 Tip labels are dark blue for the first state and green for the second state in
-both the rectangular and circular views. Orange branches mark contrast pairs.
+both the rectangular and circular views. Orange branches mark contrasting sister-clade pairs.
 Violet branches and shading identify the rest of each phylogenetic block.
-Each right-hand bracket spans the displayed tips for its pair or block. A tip
+Each bracket spans the displayed tips for its block. A tip
 label starts with its trait-clade ID and shows `n`, the number of distinct species
 in the clade, followed by its representative species in italics. For species with
 more than one run, the tip also identifies the displayed run.

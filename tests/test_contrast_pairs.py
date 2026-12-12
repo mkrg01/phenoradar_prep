@@ -133,9 +133,9 @@ def test_two_skims_compose_all_species_membership_and_plot(tmp_path):
     assert meta["O"]["C4"] == "0" and meta["O"]["trait_clade_id"] != ""
     assert meta["O"]["is_representative"] == "1"
     plot(out / "trait_clade_tree.nwk", out / "species_metadata.tsv", out / "summary.json", out)
-    assert (out / "contrast_pair_tree.pdf").read_bytes().startswith(b"%PDF")
-    svg = (out / "contrast_pair_tree.svg").read_text()
-    assert svg.count(">Pair 1<") == svg.count(">Pair 2<") == 1
+    assert (out / "phylogenetic_block_tree.pdf").read_bytes().startswith(b"%PDF")
+    svg = (out / "phylogenetic_block_tree.svg").read_text()
+    assert svg.count(">Block 1<") == svg.count(">Block 2<") == 1
     assert "pair = " not in svg
 
 
@@ -252,7 +252,7 @@ def test_both_workflow_branches_infer_with_automatic_root(tmp_path, command_envi
     config.write_text(yaml.safe_dump(cfg))
     assert "Nothing to be done" in run(["contrast_pairs"])
     assert full_pairs.stat().st_mtime_ns == full_pair_mtime
-    (full_pairs.parent / "contrast_pair_tree.pdf").unlink()
+    (full_pairs.parent / "phylogenetic_block_tree.pdf").unlink()
     run(["contrast_pairs"])
     assert full_pairs.stat().st_mtime_ns == full_pair_mtime
     assert full_tree.stat().st_mtime_ns == full_mtime
@@ -260,7 +260,7 @@ def test_both_workflow_branches_infer_with_automatic_root(tmp_path, command_envi
     assert (observed / "species_tree.nwk").stat().st_mtime_ns == observed_mtime
     cfg["phylogeny"]["trees"] = ["representatives"]
     config.write_text(yaml.safe_dump(cfg))
-    (result / "phylogeny/representatives/contrast/contrast_pair_tree.pdf").unlink()
+    (result / "phylogeny/representatives/contrast/phylogenetic_block_tree.pdf").unlink()
     run(["contrast_pairs"])
     assert contrast_tree.stat().st_mtime_ns == contrast_mtime
     assert full_tree.stat().st_mtime_ns == full_mtime

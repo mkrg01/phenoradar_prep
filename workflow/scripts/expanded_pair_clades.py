@@ -186,7 +186,7 @@ def export_analysis(analysis, outdir=None):
             dated = original.parent / "dating/species_tree.dated.nwk"
             tips = dated.with_suffix(".tips.tsv")
             plot(target_tree, target / "species_metadata.tsv", target / "summary.json",
-                 target, samples=stage / "metadata/samples.tsv", expanded=True,
+                 target, samples=stage / "metadata/samples.tsv",
                  dated_tree=consume(dated) if dated.is_file() else None,
                  taxonomy_tips=consume(tips) if tips.is_file() else None)
             pair_tables[branch] = target / "species_metadata.tsv"
@@ -206,7 +206,7 @@ def export_analysis(analysis, outdir=None):
             "sources": list(inputs.values()), "outputs": outputs,
             "implementation": [file_record(code / name) for name in [
                 "expanded_pair_clades.py", "contrast_metadata.py", "plot_contrast_tree.py", "figure_colors.py",
-                "plot_circular_contrast_tree.py", "plot_phylogenetic_block_summary.py",
+                "plot_circular_block_tree.py", "plot_phylogenetic_block_summary.py",
                 "consumer_metadata.py", "phenoradar_metadata.py",
                 "sample_identity.py", "common.py"]],
         })
