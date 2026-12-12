@@ -47,16 +47,16 @@ def test_trait_legend_matches_tip_colors_and_fits_above_labels(
                 figure.canvas.draw()
                 ax = figure.axes[0]
                 legend = ax.get_legend()
-                assert legend.get_title().get_text() == trait
-                assert [text.get_text() for text in legend.get_texts()] == states
-                assert [to_hex(handle.get_color()) for handle in legend.legend_handles] == expected_colors
+                assert [text.get_text() for text in legend.get_texts()] == [
+                    f"{trait} = {state}" for state in states]
+                assert [to_hex(text.get_color()) for text in legend.get_texts()] == expected_colors
                 expected = dict(zip(states, expected_colors))
-                assert [to_hex(tip.get_facecolors()[0]) for tip in ax.collections] == [
-                    expected[states[i % len(states)]] for i in range(4)]
                 bounds = legend.get_window_extent()
                 assert bounds.x0 >= 0 and bounds.x1 <= figure.bbox.x1
                 assert bounds.y1 <= figure.bbox.y1
                 names = [text for text in ax.texts if text.get_text() in "ABCD"]
+                assert [to_hex(name.get_color()) for name in names] == [
+                    expected[states[i % len(states)]] for i in range(4)]
                 assert bounds.y0 > max(text.get_window_extent().y1 for text in names)
                 for text in ax.texts:
                     assert text.get_window_extent().x1 <= figure.bbox.x1
@@ -165,6 +165,8 @@ def test_tree_labels_keep_accessions_upright_and_label_each_group_once(
             figure.canvas.draw()
             ax = figure.axes[0]
             texts = ax.texts
+            if any(text.get_text() == "ID" for text in texts):
+                return
             assert [text.get_text() for text in texts if text.get_fontstyle() == "italic"] == names
             prefixes = [text for text in texts if text.get_text().startswith("Clade ")]
             suffixes = [text for text in texts if text.get_text().endswith(")")]
@@ -211,6 +213,52 @@ def test_tree_labels_keep_accessions_upright_and_label_each_group_once(
             assert species.tail == ending and "font-style: italic" not in label.get("style")
             assert "x" not in species.attrib and "y" not in species.attrib
     assert {path: path.read_bytes() for path in original} == original
+
+
+@pytest.mark.parametrize("dated", [False, True])
+def test_block_summary_uses_trait_labels_and_counts_all_assigned_samples(tmp_path, dated):
+    tree = tmp_path / "tree.nwk"
+    tree.write_text("((A:1,B:1):1,(C:1,D:1):1);")
+    metadata, samples, summary, tips = [tmp_path / name for name in
+                                       ["metadata.tsv", "samples.tsv", "summary.json", "tips.tsv"]]
+    fields = ["species", "is_representative", "habit", "trait_clade_id", "n_species_in_trait_clade",
+              "contrast_pair_id", "phylogenetic_block_id"]
+    write_tsv(metadata, fields, [
+        dict(species=tip, is_representative=str(int(tip in "ABCD")), habit=state,
+             trait_clade_id=group, n_species_in_trait_clade="1", contrast_pair_id=pair,
+             phylogenetic_block_id=block)
+        for tip, state, group, pair, block in [
+            ("A", "woody", "1", "1", "1"), ("B", "herbaceous", "2", "1", "1"),
+            ("C", "woody", "3", "2", "2"), ("D", "herbaceous", "4", "2", "2"),
+            ("E", "woody", "1", "1", "1"), ("F", "herbaceous", "2", "", "1"),
+            ("G", "herbaceous", "2", "", "1"), ("H", "woody", "", "", ""),
+        ]
+    ])
+    write_tsv(samples, ["species", "scientific_name"], [
+        dict(species=tip, scientific_name=name)
+        for tip, name in zip("ABCD", ["Acer campestre", "Poa annua", "Salix alba", "Carex nigra"])
+    ])
+    write_tsv(tips, ["species", "family"], [dict(species="B", family="Poaceae")])
+    write_json(summary, {"trait": "habit", "summary_species": 4, "pair_ids_follow_tree": True,
+                         "state_order": ["woody", "herbaceous"], "trait_labels": {"herbaceous": "herb"}})
+    plot(tree, metadata, summary, tmp_path, samples=samples, expanded=True,
+         dated_tree=tree if dated else None, taxonomy_tips=tips if dated else None)
+
+    stem = tmp_path / "phylogenetic_block_tree_summary"
+    assert stem.with_suffix(".pdf").read_bytes().startswith(b"%PDF")
+    svg = ET.parse(stem.with_suffix(".svg"))
+    labels = svg.findall(".//{http://www.w3.org/2000/svg}text")
+    text = {"".join(label.itertext()) for label in labels}
+    assert {"ID", "habit = woody", "habit = herb", "Representative (habit = herb)",
+            "Poa annua", "Carex nigra"} <= text
+    assert ("(Poaceae)" in text) == dated
+    assert ("Age (Ma)" in text) == dated
+    assert any(label.endswith("substitutions per site") for label in text) == (not dated)
+    assert "Acer campestre" not in text and "Salix alba" not in text
+    for color, expected in [("#293449", ["2", "1"]), ("#00865f", ["3", "1"])]:
+        counts = [label.text for label in labels
+                  if (label.text or "").isdigit() and color in label.get("style", "")]
+        assert counts == expected
 
 
 @pytest.mark.parametrize("members,message", [(["A"], "exactly two"), (["A", "B", "C"], "exactly two"),

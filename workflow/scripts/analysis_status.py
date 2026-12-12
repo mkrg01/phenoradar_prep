@@ -8,7 +8,7 @@ import subprocess
 
 from analysis_runtime import read_state
 from common import now
-from contrast_metadata import CIRCULAR_SUFFIX, CONTRAST_PAIR_TREE, PHYLOGENETIC_BLOCK_TREE
+from contrast_metadata import BLOCK_SUMMARY_TREE, CIRCULAR_SUFFIX, CONTRAST_PAIR_TREE, PHYLOGENETIC_BLOCK_TREE
 from layout import SEQUENCE_EXPRESSION, CONSUMER_METADATA, BASE_METADATA
 
 FAILED = {'FAILED', 'OUT_OF_MEMORY', 'TIMEOUT', 'CANCELLED', 'NODE_FAIL',
@@ -146,6 +146,8 @@ def required_outputs(pipeline, implementation=()):
                     if 'plot_circular_contrast_tree.py' in scripts:
                         required += [f'{prefix}/contrast/{tree}{CIRCULAR_SUFFIX}.{ext}'
                                      for tree in (CONTRAST_PAIR_TREE, stem) for ext in ('pdf', 'svg')]
+                    if 'plot_phylogenetic_block_summary.py' in scripts:
+                        required += [f'{prefix}/contrast/{BLOCK_SUMMARY_TREE}.{ext}' for ext in ('pdf', 'svg')]
     return required
 
 

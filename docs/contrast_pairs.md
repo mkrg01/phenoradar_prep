@@ -88,6 +88,7 @@ Under `results/<build>/downstream/<analysis>/phylogeny/<tree>/contrast/`:
 | `phylogenetic_block_tree.pdf`, `.svg` | Representative tree with violet block shading and each block labeled at right |
 | `contrast_pair_tree_circular.pdf`, `.svg` | Circular view of the same contrast pairs with trait-colored tip names |
 | `phylogenetic_block_tree_circular.pdf`, `.svg` | Circular view of the same blocks with trait-colored tip names |
+| `phylogenetic_block_tree_summary.pdf`, `.svg` | One row per block, with counts by trait state and the second state's contrast representative |
 | `summary.json` | Counts, settings, and provenance |
 
 For PhenoRadar input, use `metadata/species_metadata.tsv` at the analysis root.
@@ -95,8 +96,9 @@ The `all` target joins these pair assignments to the cohort's traits and taxonom
 When several tree branches are selected, each has a separate pair-ID column in
 that table. See [input metadata](phenoradar_inputs.md#input-files).
 
-Tip markers are dark blue for trait state 0 and green for state 1. Orange branches
-mark contrast pairs, and violet branches mark the rest of each phylogenetic block.
+Tip labels are dark blue for the first state and green for the second state in
+both the rectangular and circular views. Orange branches mark contrast pairs.
+Violet branches and shading identify the rest of each phylogenetic block.
 Each right-hand bracket spans the displayed tips for its pair or block. A tip
 label starts with its trait-clade ID and shows `n`, the number of distinct species
 in the clade, followed by its representative species in italics. For species with
@@ -104,7 +106,13 @@ more than one run, the tip also identifies the displayed run.
 The circular views place the topmost representative of the rectangular tree
 horizontally, with the scale above its branch and an opening of at least 8°.
 
-When a dated tree is available for the same inference branch, both plot types
+The block summary retains the relationships among blocks and collapses each block
+into a triangle with its apex at the inferred common ancestor. Counts include
+every assigned sample in the block. The representative column identifies the
+second state's member of the contrast pair and gives its family when the
+dated-tree tip annotations include one.
+
+When a dated tree is available for the same inference branch, the contrast and block plots
 use its branch lengths and show an age axis in Ma. With `phylogeny.dating.enabled`
 set to `true`, plotting waits for that branch's dating output. The selected
 representatives, their order, and pair and block memberships come from the

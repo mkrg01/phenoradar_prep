@@ -138,6 +138,9 @@ def test_block_artifact_names_follow_the_saved_implementation():
     assert {name for name in required_outputs(pipeline, circular) if '_circular.' in name} == {
         f'phylogeny/all/contrast/{stem}_circular.{ext}'
         for stem in ('contrast_pair_tree', 'phylogenetic_block_tree') for ext in ('pdf', 'svg')}
+    summary = [*circular, {'path': '/repo/workflow/scripts/plot_phylogenetic_block_summary.py'}]
+    assert set(required_outputs(pipeline, summary)) - set(required_outputs(pipeline, circular)) == {
+        f'phylogeny/all/contrast/phylogenetic_block_tree_summary.{ext}' for ext in ('pdf', 'svg')}
 
 
 @pytest.mark.parametrize('phase', ['validating', 'exporting'])

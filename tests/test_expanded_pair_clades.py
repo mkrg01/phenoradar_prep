@@ -142,6 +142,9 @@ def test_saved_analysis_export_is_atomic_preserves_sources_and_validates_provena
     assert (contrast / "trait_clade_tree.nwk").read_text() == NEWICK
     assert validate_result(contrast, "C4") == result["branches"]["representatives"]
     assert (contrast / "phylogenetic_block_tree.pdf").read_bytes().startswith(b"%PDF")
+
+    assert (contrast / "phylogenetic_block_tree_summary.pdf").read_bytes().startswith(b"%PDF")
+    assert "Representative (C4 = 1)" in (contrast / "phylogenetic_block_tree_summary.svg").read_text()
     assert "Phylogenetic block" in (contrast / "phylogenetic_block_tree.svg").read_text()
     assert not list(contrast.glob("*_tree_id.*"))
     info = json.loads((output / "provenance.json").read_text())
