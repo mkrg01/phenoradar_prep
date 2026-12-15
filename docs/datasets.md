@@ -142,8 +142,32 @@ Check the run's `status` and `jobs/logs/`, then retry with its saved path:
 ```
 
 Completed samples are skipped; incomplete samples resume from verified
-checkpoints. Add `--resources retry.yaml` to adjust resources. Active or unresolved
-Slurm jobs block duplicate submissions.
+checkpoints. Active or unresolved scheduler jobs block duplicate submissions.
+
+For failures during per-run TPM publication, check the controller allocation
+because this step runs locally on the controller. On AGE, compare `maxvmem`
+from `qacct -j JOB_ID` with the requested `s_vmem` multiplied by the number of
+slots. Exceeding that soft memory limit can produce `SIGXCPU` (exit status 152).
+CPU soft limits can also produce this signal. See
+[Grid Engine resource limits](https://manpages.debian.org/unstable/gridengine-common/sge_queue_conf.5.en.html).
+
+To increase controller memory, save an execution override as `retry.yaml`:
+
+```yaml
+execution:
+  per_job_resources:
+    controller:
+      mem_gb: 128
+```
+
+Run `./run_build.sh submit --build results/BUILD --resources retry.yaml` to
+resume the saved build. If a terminated controller leaves a stale Snakemake
+lock, confirm that no workflow is using the checkout before unlocking it.
+
+```bash
+snakemake --snakefile workflow/Snakefile --configfile results/BUILD/pipeline.yaml \
+  --cores 1 --unlock -- database
+```
 
 Missing or modified sample products are rebuilt when reads are available.
 Conflicting metadata, settings, or shared manifests stop the build; check

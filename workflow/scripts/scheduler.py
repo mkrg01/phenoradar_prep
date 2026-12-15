@@ -259,9 +259,14 @@ def age_states(identifiers, run=None):
                 if failed in {'24', '25', '30'}:
                     continue  # AGE records migration and rescheduling before the final attempt.
                 success = fields['exit_status'] == '0' and failed == '0'
-                result[identifier] = {'state': 'COMPLETED' if success else 'FAILED',
-                                      'exit_code': '0:0' if success else fields['exit_status'] + ':1',
-                                      'source': 'qacct'}
+                outcome = {'state': 'COMPLETED' if success else 'FAILED',
+                           'exit_code': '0:0' if success else fields['exit_status'] + ':1',
+                           'source': 'qacct'}
+                if not success:
+                    outcome['qacct'] = {key: fields[key] for key in
+                                        ('exit_status', 'failed', 'maxvmem', 'slots', 'hard_resources')
+                                        if fields.get(key) and fields[key] != 'NONE'}
+                result[identifier] = outcome
     return result
 
 

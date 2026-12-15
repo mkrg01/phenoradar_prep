@@ -110,14 +110,19 @@ def controller_state(data):
     from genegalleon_run import scheduler_states
     from sample_review import TERMINAL
     result = dict(data)
-    scheduler_name = 'AGE' if result.get('scheduler') == 'age' else 'Slurm'
     if result.get('job_id') and result.get('state') in {'queued', 'running'}:
         accounting = scheduler_states([result]).get(str(result['job_id']))
         if accounting:
             result['scheduler'] = accounting
             state = accounting['state']
             if state in TERMINAL:
-                result.update(state='failed', error=f'{scheduler_name} {state}; completion was not recorded')
+                is_age = data.get('scheduler') == 'age' or accounting.get('source') in {'qstat', 'qacct'}
+                scheduler_name = 'AGE' if is_age else 'Slurm'
+                error = f'{scheduler_name} {state}; completion was not recorded'
+                details = accounting.get('qacct', {})
+                if details:
+                    error += ' (qacct: ' + ', '.join(f'{key}={value}' for key, value in details.items()) + ')'
+                result.update(state='failed', error=error)
             elif state in {'RUNNING', 'COMPLETING', 'SUSPENDED'}:
                 result['state'] = 'running'
     return result

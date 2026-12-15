@@ -411,6 +411,36 @@ def test_status_reports_cancelled_controller_log_files(reuse_project, scheduler,
         assert all(row['log'] == row['stderr'] == stderr for row in report['samples'])
 
 
+def test_status_reports_age_controller_accounting_details(reuse_project, monkeypatch, capsys):
+    root, _ = reuse_project
+    build = dataset.prepare(root, 'interrupted', root / 'config/build.yaml', defer=True)
+    write_json(build / 'jobs/database.json', {'state': 'running', 'job_id': '123'})
+    monkeypatch.setattr('scheduler.detect', lambda **kwargs: 'age')
+    monkeypatch.delenv('SGE_ROOT', raising=False)
+    accounting = ('jobnumber 123\ntaskid undefined\nfailed 100 : assumedly after job\n'
+                  'exit_status 152\nmaxvmem 65.503G\nslots 4\nhard_resources s_vmem=16000M\n')
+
+    def run(command, **kwargs):
+        if command == ['qstat', '-xml']:
+            return subprocess.CompletedProcess(command, 0, '<job_info/>', '')
+        assert command == ['qacct', '-j', '123']
+        return subprocess.CompletedProcess(command, 0, accounting, '')
+
+    monkeypatch.setattr(subprocess, 'run', run)
+    assert invoke(monkeypatch, dataset, 'status', '--build', build) == 1
+    output = capsys.readouterr().out
+    assert 'Database: failed' in output
+    assert 'database: AGE FAILED' in output
+    assert 'exit_status=152' in output
+    assert 'maxvmem=65.503G' in output
+    assert 'slots=4' in output
+    assert 'hard_resources=s_vmem=16000M' in output
+
+    assert invoke(monkeypatch, dataset, 'status', '--build', build, '--json') == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report['database']['scheduler']['qacct']['failed'] == '100 : assumedly after job'
+
+
 def test_status_explains_when_submission_log_paths_are_unavailable(reuse_project, monkeypatch, capsys):
     from build_reports import print_progress
     root, _ = reuse_project
