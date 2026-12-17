@@ -84,7 +84,7 @@ def prepare_cds(sequence, marker, codon_table):
     }
 
 
-def fasta_records(path):
+def fasta_records(path, *, full_header=False):
     """Stream a FASTA; memory is bounded by one sequence."""
     opener = gzip.open if str(path).endswith(".gz") else open
     with opener(path, "rt") as handle:
@@ -99,7 +99,7 @@ def fasta_records(path):
                 fields = line[1:].split()
                 if not fields:
                     raise ValueError(f"empty FASTA ID: {path}")
-                name, parts = fields[0], []
+                name, parts = line[1:].strip() if full_header else fields[0], []
             elif name is None:
                 raise ValueError(f"sequence before FASTA header: {path}")
             else:
