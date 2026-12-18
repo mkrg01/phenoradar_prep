@@ -14,7 +14,7 @@
 | Screen assembled sequences against Kew or OrthoDB | [Sample taxonomy screening](taxonomy_screening.md) |
 | Align mapped proteins by orthogroup | [OG alignments](alignments.md) |
 | Annotate orthogroups and summarize KO expression | [KEGG](kegg.md) |
-| Transfer PLAZA MapMan annotations to OG representatives | [MapMan](mapman.md) |
+| Classify OG representatives with Mercator | [MapMan](mapman.md) |
 | Infer a species tree from BUSCO markers | [Phylogeny](phylogeny.md) |
 | Estimate divergence ages | [Dating](dating.md) |
 | Review tree placements against NCBI taxonomy | [Taxonomic monophyly](taxonomy_check.md) |
