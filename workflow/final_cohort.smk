@@ -95,7 +95,7 @@ rule record_final_cohort:
 
 
 rule alignments:
-    input: alignment_targets
+    input: lambda wc: alignment_targets(wc)
 
 
 rule kegg:

@@ -13,10 +13,12 @@ def cohort_paths(cohort=None, source_analysis=None):
         raise ValueError("provide the final cohort directory with --config cohort=...")
     cohort = Path(cohort).resolve(strict=True)
     source = Path(source_analysis).resolve(strict=True) if source_analysis else cohort
-    _, _, _, runs = manifest(cohort / "metadata/samples.tsv")
-    _, _, _, original = manifest(source / "metadata/samples.tsv")
-    for run, species in runs.items():
-        if run not in original or species != original[run]:
+    _, rows, _, _ = manifest(cohort / "metadata/samples.tsv")
+    _, original_rows, _, _ = manifest(source / "metadata/samples.tsv")
+    original = {row["run"]: row for row in original_rows}
+    for row in rows:
+        run = row["run"]
+        if run not in original or any(row[key] != original[run][key] for key in ("species", "odb_species")):
             raise ValueError(f"final cohort run does not match original analysis: {run}")
     return str(cohort), str(source)
 
