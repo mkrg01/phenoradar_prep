@@ -6,6 +6,7 @@ from pathlib import Path
 from common import file_record, now, write_json
 
 from filter_species import manifest
+from versioning import read_version
 
 
 def cohort_paths(cohort=None, source_analysis=None):
@@ -38,6 +39,7 @@ def record_products(cohort, source_analysis, products, output):
                 records.append(dict(file_record(path), path=str(path.relative_to(cohort)), storage="file"))
     report = {"report_type": "final_cohort", "created_at": now(),
               "source_analysis": str(source_analysis), "samples": file_record(cohort / "metadata/samples.tsv"),
+              "phenoradar_prep_version": read_version(Path(__file__).resolve().parents[2]),
               "products": products, "outputs": records}
     marker = cohort / "manifest.json"
     if marker.is_file():

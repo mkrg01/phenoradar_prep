@@ -14,15 +14,25 @@ from layout import ORTHOGROUP_ALIGNMENTS, ORTHOGROUP_EXPRESSION, ORTHOGROUP_MAPP
 from sample_table import sample_table
 from final_cohort import cohort_paths
 from versioning import resolve_container_image
+from analysis_runtime import install_progress
+install_progress(workflow)
+
+onstart:
+    from slurm_submit import configure_scheduler
+    configure_scheduler(workflow)
 
 # A completed cohort is an input snapshot. Neither mapping nor tree-inference
 # producers are included in this workflow.
 options = {key: config.pop(key, None) for key in ("cohort", "source_analysis")}
 MAPMAN_ENABLED = config.pop("mapman_enabled", False)
+if type(MAPMAN_ENABLED) is not bool:
+    raise WorkflowError("mapman_enabled must be true or false")
 validate_keys(config)
 OUT, SOURCE = cohort_paths(**options)
-WORK = str(Path(config.get("work_root") or Path(OUT) / ".final_cohort_work").resolve())
-LOG = str(Path(config.get("log_root") or Path(OUT) / "logs/final_cohort").resolve())
+WORK = str((Path(config["work_root"]) / "final_cohort" if config.get("work_root")
+            else Path(OUT) / ".final_cohort_work").resolve())
+LOG = str((Path(config["log_root"]) / "final_cohort" if config.get("log_root")
+           else Path(OUT) / "logs/final_cohort").resolve())
 PYTHON = "python"
 META = f"{OUT}/metadata"
 MAPPING = f"{OUT}/{ORTHOGROUP_MAPPING}"
@@ -127,3 +137,6 @@ rule annotate_mapman:
 
 include: "rules/alignments.smk"
 include: "rules/kegg.smk"
+
+from resource_limits import apply_workflow_limits
+apply_workflow_limits(workflow)
