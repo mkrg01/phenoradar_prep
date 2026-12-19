@@ -25,6 +25,8 @@ onstart:
 # producers are included in this workflow.
 options = {key: config.pop(key, None) for key in ("cohort", "source_analysis")}
 MAPMAN_ENABLED = config.pop("mapman_enabled", False)
+if isinstance(MAPMAN_ENABLED, str) and MAPMAN_ENABLED.lower() in {"true", "false"}:
+    MAPMAN_ENABLED = MAPMAN_ENABLED.lower() == "true"
 if type(MAPMAN_ENABLED) is not bool:
     raise WorkflowError("mapman_enabled must be true or false")
 validate_keys(config)
