@@ -28,7 +28,7 @@ from dataset import absolute, implementation, inside, load_execution
 from dataset_assets import SAFE, digest, link_file, locked, record, verify
 from phase_config import deep_merge, execution_config, execution_settings, merge_slurm, read_yaml, validate_slurm, worker_budgets, workflow_jobs, write_profile
 
-TARGETS = ('all','alignments','kegg','phylogeny','phylogeny_prepare','taxonomy_check',
+TARGETS = ('all','review','alignments','kegg','phylogeny','phylogeny_prepare','taxonomy_check',
            'contrast_pairs','phylogeny_calibrations','timetree')
 ANALYSIS_KEYS = {'build','inputs','trait','selection','alignment','kegg','phylogeny','exclude_species','slurm','execution','storage'}
 

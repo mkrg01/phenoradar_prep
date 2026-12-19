@@ -225,3 +225,38 @@ tar -tzf results/leaf/jobs/logs/age-workers-<controller-id>.tar.gz
 Replace `results/leaf` with the build or analysis directory. Low-level runs use
 `.snakemake/storage` and `.snakemake/logs` instead. Archival errors retain raw logs
 and print a diagnostic; they do not change the worker's accounting result.
+
+### Taxonomic review before functional analysis
+
+Use `./run_analysis.sh submit --analysis PATH --target review` to prepare expression,
+proteins, orthogroup mappings and the configured BUSCO phylogenies, dating and
+monophyly check. Review candidates and decide which samples to exclude. This
+stage omits all-OG alignment, KEGG, and MapMan annotation.
+
+If exclusions are required, export the retained cohort using `filter_species`
+(see [species filtering](species_filter.md)). When filtering an analysis that
+already has OG alignments or KEGG results, the direct export command accepts
+`--defer-derived` to omit these products. With no exclusions, use the original
+analysis directory as the final cohort. Complete the contrast and metadata
+steps as usual.
+
+Run the functional workflow on the selected cohort:
+
+```bash
+./run_pipeline.sh --final-cohort --cores 32 --resources mem_gb=128 \
+  --configfile PATH/pipeline.yaml \
+  --config cohort=PATH/filtered source_analysis=PATH mapman_enabled=true \
+  -- all
+```
+
+For an unfiltered cohort, set `cohort=PATH` and omit `source_analysis`. The
+original analysis supplies the per-run OG expression tables; the cohort's own
+sample manifest, mapping and proteins determine alignment occupancy, alignment
+sequences, and representative selection. KEGG and Mercator share the newly
+selected representatives. The `alignment.enabled` and `kegg.enabled` settings
+control the corresponding branches; `mapman_enabled=true` requests Mercator.
+Set `alignment.trimal_mode: none` to retain untrimmed OG alignments. Use a clean
+functional output directory for the first execution on a cohort, and resume
+with the same paths and settings if interrupted. The `all` target records the
+resulting products and updates the filtered manifest. The existing whole-analysis
+`all` target remains available for analyses without a separate review stage.

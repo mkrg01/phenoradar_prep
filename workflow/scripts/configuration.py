@@ -69,8 +69,8 @@ def validate_keys(config):
     from alignment_selection import validate_fraction
     validate_fraction(config.get('alignment', {}).get('min_sample_fraction', 0.5))
     trimal_mode = config.get('alignment', {}).get('trimal_mode', 'gappyout')
-    if not isinstance(trimal_mode, str) or trimal_mode not in {'gappyout', 'automated1'}:
-        raise ValueError('alignment.trimal_mode must be gappyout or automated1')
+    if not isinstance(trimal_mode, str) or trimal_mode not in {'gappyout', 'automated1', 'none'}:
+        raise ValueError('alignment.trimal_mode must be gappyout, automated1 or none')
     odb = config.get("odb", {})
     from odb_settings import validate as validate_odb
     validate_odb(odb)

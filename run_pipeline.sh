@@ -129,6 +129,7 @@ mkdir -p "$XDG_CACHE_HOME"
 # Convert mem_gb only within --resources. Leave targets after -- in "$@".
 workflow_args=()
 prepare_container=false
+final_cohort=false
 reading_resources=false
 pipeline_config=workflow/pipeline_defaults.yaml
 profile_supplied=false
@@ -140,6 +141,7 @@ while (($#)); do
         --) break ;;
         --slurm|--age|--cluster) reading_resources=false; continue ;;
         --prepare-container) prepare_container=true; reading_resources=false; continue ;;
+        --final-cohort) final_cohort=true; reading_resources=false; continue ;;
         --resources|--res)
             arg=--resources
             reading_resources=true ;;
@@ -211,9 +213,13 @@ if [[ "$executor" == cluster-generic && -f "$root/workflow/scripts/age_logs.py" 
     controller_prefix=("$workflow_python" "$root/workflow/scripts/age_logs.py" run
                        --usage "$PHENORADAR_USAGE_ROOT" --state "$root/.snakemake/cluster_submissions" --)
 fi
+snakefile=workflow/Snakefile
+if "$final_cohort"; then
+    snakefile=workflow/final_cohort.smk
+fi
 printf -v container_root '%q' "$root"
 exec "${controller_prefix[@]}" "$snakemake_bin" --printshellcmds --rerun-incomplete \
-    --snakefile workflow/Snakefile \
+    --snakefile "$snakefile" \
     --software-deployment-method conda apptainer \
     --apptainer-args "--cleanenv --bind $container_root" "${workflow_args[@]}" \
     "${container_setup_args[@]}" --executor "$executor" "${allocation_args[@]}" -- "$@"

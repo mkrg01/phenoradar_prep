@@ -256,16 +256,18 @@ if __name__ == '__main__':
     p = sub.add_parser('plan')
     p.add_argument('--inputs', required=True); p.add_argument('--outdir', required=True)
     p.add_argument('--batch-size', type=int, default=DEFAULT_BATCH_SIZE)
-    p.add_argument('--trimal-mode', choices=['gappyout', 'automated1'], default='gappyout')
+    p.add_argument('--trimal-mode', choices=['gappyout', 'automated1', 'none'], default='gappyout')
     p = sub.add_parser('batch')
     for flag in ('batch', 'inputs', 'outdir', 'reports', 'receipt'):
         p.add_argument('--' + flag, required=True)
     p.add_argument('--cpus', type=int, default=DEFAULT_BATCH_CPUS)
     p.add_argument('--threads-per-og', type=int, default=4)
     p.add_argument('--cache')
-    p.add_argument('--trimal-mode', choices=['gappyout', 'automated1'], default='gappyout')
+    p.add_argument('--trimal-mode', choices=['gappyout', 'automated1', 'none'], default='gappyout')
     p.add_argument('--trimal-command', default='trimal')
     p.add_argument('--gzip', dest='compressed', action='store_true')
     args = vars(parser.parse_args())
+    if args.get("trimal_mode") == "none":
+        args["trimal_mode"] = None
     action = args.pop('action')
     (plan if action == 'plan' else run_batch)(**args)

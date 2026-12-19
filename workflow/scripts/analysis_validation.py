@@ -330,7 +330,7 @@ def tree_validator():
 
 def check_dependencies(pipeline, target='all'):
     """Reject missing host dependencies before starting a whole-analysis run."""
-    if target == 'all' and pipeline.get('phylogeny', {}).get('trees'):
+    if target in {'all', 'review'} and pipeline.get('phylogeny', {}).get('trees'):
         tree_validator()
 
 

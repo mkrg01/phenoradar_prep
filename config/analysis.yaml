@@ -10,7 +10,7 @@ selection:
 alignment:
   enabled: true  # Include all-copy orthogroup alignments in the all target.
   min_sample_fraction: 0.5  # Align OGs present in at least this fraction of selected samples; 0 keeps all.
-  trimal_mode: gappyout  # Trim alignment columns with gappyout or automated1.
+  trimal_mode: gappyout  # Trim alignment columns with gappyout, automated1 or none.
 kegg:
   enabled: true  # Include KO annotation and expression in the all target.
   ambiguity: duplicate  # Multi-KO orthogroups: duplicate TPM to each KO, drop the OG, or error.

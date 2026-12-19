@@ -126,7 +126,7 @@ def read_legacy_trait_labels(path, trait):
     return {str(value): label for label, value in mapping.items()}
 
 
-def discover(source, traits=None):
+def discover(source, traits=None, defer_derived=False):
     """List external snapshot inputs; never request missing inference jobs."""
     source = Path(source).resolve()
     normalized = source / "metadata/species_trait.tsv"
@@ -145,6 +145,9 @@ def discover(source, traits=None):
         files.add(encoding)
     sections = {}
     for name, names in BUNDLES.items():
+        if defer_derived and name in {"alignments", "kegg"}:
+            sections[name] = {"status": "deferred", "missing": []}
+            continue
         if name == "kegg" and any((source / p).exists() for p in KEGG_OG_BUNDLE[:3]):
             names = KEGG_OG_BUNDLE
         missing = [n for n in names if not existing_product(source / n).is_file()]
@@ -170,7 +173,7 @@ def discover(source, traits=None):
                      "kegg/ko_modules.tsv", "kegg/ko_pathways.tsv", "kegg/reference_qc.json",
                      "kegg/provenance.json", "kegg/representatives/representatives.tsv",
                      "kegg/representatives/provenance.json"]:
-        if (source / relative).is_file():
+        if (source / relative).is_file() and not (defer_derived and relative.startswith("kegg/")):
             files.add(source / relative)
     proteins = [existing_product(source / "proteins" / f"{r['odb_species']}_protein.fa") for r in species.values()]
     existing_proteins = [p for p in proteins if p.is_file()]
@@ -558,14 +561,14 @@ def export_contrast(job, branch, trait, seed):
                                        ["source_species", "retained_species", "observed_species", "contrast_pairs"]}
 
 
-def export(source, exclusions, outdir=None, traits=None, contrast_trait="C4", seed=RANDOM_SEED):
+def export(source, exclusions, outdir=None, traits=None, contrast_trait="C4", seed=RANDOM_SEED, defer_derived=False):
     exclusions = validate_exclusions(exclusions)
     source = Path(source).resolve()
     requested_out = Path(outdir) if outdir else source / "filtered"
     if requested_out.is_symlink():
         raise ValueError("filtered output directory must not be a symlink")
     out = requested_out.resolve()
-    inventory = discover(source, traits)
+    inventory = discover(source, traits, defer_derived=defer_derived)
     if out == source or any(out == Path(p) or out in Path(p).parents for p in inventory["files"]):
         raise ValueError("filtered output directory overlaps original inputs")
     if out.exists() and any(out.iterdir()):
@@ -651,6 +654,7 @@ def main():
     parser.add_argument("--traits")
     parser.add_argument("--contrast-trait", default="C4")
     parser.add_argument("--seed", type=int, default=RANDOM_SEED)
+    parser.add_argument("--defer-derived", action="store_true", help="Recompute OG alignments and functional annotations on the final cohort")
     parser.add_argument("--exclude-species", default="[]", help="JSON list of exact species IDs")
     args = vars(parser.parse_args())
     args["exclusions"] = json.loads(args.pop("exclude_species"))

@@ -299,6 +299,23 @@ rule all:
         contrast_targets if PHY["contrast_pairs"]["enabled"] else []
 
 
+rule review:
+    # Prepare expression and molecular phylogenies for taxonomic review,
+    # without computing OG alignments or functional annotations.
+    input:
+        f"{OUT}/run.json",
+        f"{OUT}/{BASE_METADATA}",
+        f"{TPM}/tpm.tsv.gz",
+        f"{TPM}/tpm_wide.tsv.gz",
+        f"{TPM}/tpm_sum.tsv.gz",
+        f"{TPM}/tpm_sum_wide.tsv.gz",
+        f"{TPM}/mapping_qc.tsv",
+        f"{OUT}/{SEQUENCE_EXPRESSION}",
+        lambda wc: requested_phylogeny("review", PHYLO_FINAL),
+        PHYLO_DATED if PHY["dating"]["enabled"] else [],
+        TAXONOMY_CHECK_FINAL if TAXONOMY_CHECK["enabled"] else []
+
+
 rule references:
     input:
         f"{WORK}/{ORTHOGROUP_MAPPING}/reference-ready.json"

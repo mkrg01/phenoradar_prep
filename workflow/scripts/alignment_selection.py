@@ -193,6 +193,8 @@ if __name__ == '__main__':
             command.add_argument('--min-sample-fraction', type=float, default=0.5)
         if action == 'finish':
             command.add_argument('--cache')
-            command.add_argument('--trimal-mode', choices=['gappyout', 'automated1'])
+            command.add_argument('--trimal-mode', choices=['gappyout', 'automated1', 'none'])
     args = vars(parser.parse_args())
+    if args.get("trimal_mode") == "none":
+        args["trimal_mode"] = None
     globals()[args.pop('action')](**args)
