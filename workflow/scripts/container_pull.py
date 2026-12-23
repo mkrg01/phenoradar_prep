@@ -65,7 +65,8 @@ def compression_config(runtime, env, destination, cpus, memory, *, build_args=Fa
     if settings.get(prefix + '_SUID_INSTALL') == '1' and os.geteuid() != 0:
         if not old_cpus or not old_memory or old_cpus > cpus or memory_mib(old_memory) > memory:
             raise ValueError('this setuid runtime requires administrator mksquashfs procs/mem limits; '
-                             'use an unprivileged installation for job-specific limits')
+                             'install Apptainer with --mksquashfs-args support in a user-owned directory '
+                             'and set PHENORADAR_CONTAINER_RUNTIME (see docs/running.md)')
         return source, cpus, memory
     text = re.sub(r'^\s*mksquashfs (?:procs|mem)\s*=.*$', '', text, flags=re.M)
     destination.write_text(text.rstrip() + f'\nmksquashfs procs = {cpus}\nmksquashfs mem = {memory}M\n')

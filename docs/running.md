@@ -55,8 +55,41 @@ sbatch --export=ALL --partition=epyc,rome,medium --cpus-per-task=4 --mem=24G \
   --set-threads prepare_container=4 --set-resources prepare_container:mem_mb=16000
 ```
 
-Use the same environment when submitting metadata, build and analysis jobs.
-Both workflow and GeneGalleon images use their existing caches on subsequent
+### User-installed Apptainer on HGC and other clusters
+
+The HGC system installation of Apptainer 1.2.4 has no job-specific compression
+limits for OCI-to-SIF conversion. If the compute nodes allow unprivileged user
+namespaces (`unshare -Ur true`), install a newer runtime in your shared home
+from a compute node with network access. The following example uses the official
+[relocatable Apptainer 1.4.5 installer](https://apptainer.org/docs/admin/1.4/installation.html#install-unprivileged-from-pre-built-binaries)
+and requires `curl`, `rpm2cpio` and `cpio`:
+
+```bash
+runtime_dir="$HOME/.local/apptainer-1.4.5"
+installer_dir=$(mktemp -d)
+curl -fsSL --retry 3 https://raw.githubusercontent.com/apptainer/apptainer/v1.4.5/tools/install-unprivileged.sh \
+  -o "$installer_dir/install-unprivileged.sh"
+curl -fsSL --retry 3 https://github.com/apptainer/apptainer/releases/download/v1.4.5/apptainer-1.4.5-1.x86_64.rpm \
+  -o "$installer_dir/apptainer-1.4.5-1.x86_64.rpm"
+bash "$installer_dir/install-unprivileged.sh" -e \
+  -v "$installer_dir/apptainer-1.4.5-1.x86_64.rpm" "$runtime_dir"
+```
+
+From the repository root in the active host environment, select the installed
+runtime. On HGC, submit image preparation through AGE:
+
+```bash
+export PHENORADAR_CONTAINER_RUNTIME="$HOME/.local/apptainer-1.4.5/bin/apptainer"
+python workflow/scripts/container_runtime.py
+qsub -cwd -V -S /bin/bash -pe def_slot 4 -l s_vmem=8G,mem_req=8G,h_rt=10800 \
+  run_pipeline.sh --prepare-container --set-threads prepare_container=4 \
+  --set-resources prepare_container:mem_mb=16000
+```
+
+The pinned GeneGalleon image can also be prepared on a compute node with
+`./run_build.sh fetch-software --config datasets/angiosperm_leaf/build.yaml`.
+Use the same host environment and runtime selection when submitting metadata,
+build and analysis jobs. Both images use their existing caches on subsequent
 runs. This procedure needs neither sudo nor a locally built Docker image.
 
 Continue with [building a database and running analyses](datasets.md). For a saved
