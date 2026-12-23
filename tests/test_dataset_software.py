@@ -70,6 +70,8 @@ def runtime(monkeypatch, tmp_path):
         if state["fail"]: raise subprocess.CalledProcessError(1, command)
         return subprocess.CompletedProcess(command, 0)
     def output(command, **kwargs):
+        if command[1:] == ['build', '--help']:
+            return ''
         if command[1:] == ['buildcfg']:
             return f'APPTAINER_CONF_FILE={config}\nAPPTAINER_SUID_INSTALL=0\n'
         if command[1] == "inspect":

@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 from dataset_assets import locked
+from container_runtime import resolve_runtime
 
 
 def budgets(cpus, memory_mb, env):
@@ -42,7 +43,7 @@ def memory_mib(value):
     return number * {'': 1, 'K': 1 / 1024, 'M': 1, 'G': 1024}[unit]
 
 
-def compression_config(runtime, env, destination, cpus, memory):
+def compression_config(runtime, env, destination, cpus, memory, *, build_args=False):
     settings = dict(line.split('=', 1) for line in subprocess.check_output(
         [runtime, 'buildcfg'], text=True, env=env).splitlines() if '=' in line)
     prefix = 'APPTAINER' if 'APPTAINER_CONF_FILE' in settings else 'SINGULARITY'
@@ -57,6 +58,10 @@ def compression_config(runtime, env, destination, cpus, memory):
     memory = min(memory, int(memory_mib(old_memory))) if old_memory else memory
     if cpus < 1 or memory < 1:
         raise ValueError('invalid runtime compression limits')
+    if build_args:
+        # Modern Apptainer can bound compression without a user config file,
+        # including when the installed runtime has a setuid helper.
+        return source, cpus, memory
     if settings.get(prefix + '_SUID_INSTALL') == '1' and os.geteuid() != 0:
         if not old_cpus or not old_memory or old_cpus > cpus or memory_mib(old_memory) > memory:
             raise ValueError('this setuid runtime requires administrator mksquashfs procs/mem limits; '
@@ -75,7 +80,7 @@ def inspect(runtime, image, env):
 
 
 def pull_image(runtime, uri, destination, *, cpus=1, memory_mb=16000, architecture=None, env=None):
-    """Use an invocation-local config; never change the installed runtime config."""
+    """Bound conversion and publish validated images without editing the site config."""
     env = dict(os.environ if env is None else env)
     cpus, memory = budgets(cpus, memory_mb, env)
     destination = Path(destination).resolve()
@@ -86,7 +91,10 @@ def pull_image(runtime, uri, destination, *, cpus=1, memory_mb=16000, architectu
             return destination
         with ExitStack() as cleanup:
             staging = Path(cleanup.enter_context(tempfile.TemporaryDirectory(prefix='.container-', dir=destination.parent)))
-            config, cpus, memory = compression_config(runtime, env, staging / 'runtime.conf', cpus, memory)
+            build_args = uri.startswith('docker://') and '--mksquashfs-args' in subprocess.check_output(
+                [runtime, 'build', '--help'], text=True, env=env)
+            config, cpus, memory = compression_config(runtime, env, staging / 'runtime.conf', cpus, memory,
+                                                       build_args=build_args)
             parent = (env.get('PHENORADAR_TASK_SCRATCH') or env.get('APPTAINER_TMPDIR')
                       or env.get('SINGULARITY_TMPDIR') or env.get('TMPDIR'))
             if parent:
@@ -100,12 +108,15 @@ def pull_image(runtime, uri, destination, *, cpus=1, memory_mb=16000, architectu
             (scratch / 'tmp').mkdir()
             (scratch / 'oci-cache').mkdir()
             for prefix in ('APPTAINER', 'SINGULARITY'):
-                env[prefix + '_CONFIG_FILE'] = config
+                if not build_args:
+                    env[prefix + '_CONFIG_FILE'] = config
                 env[prefix + '_TMPDIR'] = str(scratch / 'tmp')
                 env.setdefault(prefix + '_CACHEDIR', str(scratch / 'oci-cache'))
             env['TMPDIR'] = str(scratch / 'tmp')
             image = staging / 'image.sif'
-            command = [runtime, 'pull']
+            command = [runtime, 'build' if build_args else 'pull']
+            if build_args:
+                command += ['--mksquashfs-args', f'-processors {cpus} -mem {memory}M']
             if architecture:
                 command += ['--arch', architecture]
             command += [str(image), uri]
@@ -121,9 +132,7 @@ def prepare(root, cpus=1, memory_mb=16000, cache_dir=None):
     from versioning import resolve_container_image
     root = Path(root).resolve()
     uri = resolve_container_image(root)
-    runtime = shutil.which('apptainer') or shutil.which('singularity')
-    if not runtime:
-        raise ValueError('install Apptainer or Singularity to prepare the workflow container')
+    runtime = resolve_runtime()
     # Match Snakemake 9.8's URL-keyed cache, including tag-based references.
     cache = Path(cache_dir).resolve() if cache_dir else root / '.snakemake/singularity'
     image = cache / (hashlib.md5(uri.encode()).hexdigest() + '.simg')

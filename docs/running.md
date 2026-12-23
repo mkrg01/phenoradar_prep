@@ -32,10 +32,32 @@ The first OCI-to-SIF conversion needs more memory than running an existing
 image. Allocate at least 20 GB in Slurm to leave room for the launcher's 4 GB
 overhead reservation. Compression uses at most the requested CPUs and one
 quarter of the memory budget (capped at 4 GiB); temporary files stay on the
-image-cache filesystem. Failed pulls cannot publish a partial image.
-Job-specific limits require an unprivileged runtime installation; a setuid
-installation must already have sufficiently strict administrator
-`mksquashfs procs` and `mksquashfs mem` limits. System settings are never edited.
+image-cache filesystem unless a task scratch directory, `APPTAINER_TMPDIR`,
+`SINGULARITY_TMPDIR`, or `TMPDIR` is available. Failed conversions cannot publish
+a partial image. Apptainer installations with `build --mksquashfs-args` support
+use that option for OCI conversion, including setuid installations. Older
+runtimes use an invocation-local config for unprivileged installations, or
+require sufficiently strict administrator `mksquashfs procs` and
+`mksquashfs mem` limits for setuid installations. System settings are never edited.
+
+If the runtime is installed outside PATH, set `PHENORADAR_CONTAINER_RUNTIME`
+to its absolute executable path. The launchers use that installation's
+`singularity` compatibility command for Snakemake and GeneGalleon. The build
+and analysis submit launchers check runtime availability before submitting.
+For example, on NIG with the installed Apptainer 1.4.5 (adjust the path for
+your system):
+
+```bash
+export PHENORADAR_CONTAINER_RUNTIME=/opt/pkg/apptainer/1.4.5/bin/apptainer
+python workflow/scripts/container_runtime.py
+sbatch --export=ALL --partition=epyc,rome,medium --cpus-per-task=4 --mem=24G \
+  --time=01:00:00 run_pipeline.sh --prepare-container \
+  --set-threads prepare_container=4 --set-resources prepare_container:mem_mb=16000
+```
+
+Use the same environment when submitting metadata, build and analysis jobs.
+Both workflow and GeneGalleon images use their existing caches on subsequent
+runs. This procedure needs neither sudo nor a locally built Docker image.
 
 Continue with [building a database and running analyses](datasets.md). For a saved
 run, use its original release and [resume from the saved path](datasets.md#failure-and-recovery-behavior).

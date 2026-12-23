@@ -316,15 +316,17 @@ if args == ["--version"]:
 if args == ['buildcfg']:
     print(f'APPTAINER_CONF_FILE={Path(__file__).with_name("runtime.conf")}\nAPPTAINER_SUID_INSTALL=0')
     raise SystemExit(0)
+if args == ['build', '--help']:
+    print('--mksquashfs-args string')
+    raise SystemExit(0)
 if args[0] == 'inspect':
     assert Path(args[-1]).is_file()
     print('{"data":{"attributes":{}}}')
     raise SystemExit(0)
-if args[0] == "pull":
+if args[0] == "build":
     image = Path(args[-2])
-    limits = Path(os.environ['APPTAINER_CONFIG_FILE']).read_text()
-    assert 'mksquashfs procs = 1' in limits
-    assert 'mksquashfs mem = ' in limits
+    assert args[1] == '--mksquashfs-args'
+    assert args[2].startswith('-processors 1 -mem ')
     image.write_text("synthetic image")
     event = {"action": "pull", "image": str(image.resolve()), "url": args[-1]}
 else:
@@ -346,6 +348,9 @@ with Path(os.environ["PHENORADAR_TEST_EVENTS"]).open("a") as handle:
                 "PATH": str(fake_bin) + os.pathsep + env.get("PATH", ""),
                 "PHENORADAR_TEST_EVENTS": str(events)})
     if mode == "direct":
+        # The configured absolute path works even without a runtime on PATH.
+        env['PHENORADAR_CONTAINER_RUNTIME'] = str(fake_bin / 'apptainer')
+        env['PATH'] = env['PATH'].removeprefix(str(fake_bin) + os.pathsep)
         env = {k: v for k, v in env.items() if not k.startswith("SLURM_")}
         script = checkout / "run_pipeline.sh"
     args = [str(script), "--prepare-container", "--cores", "1", "--resources", "mem_gb=16"]

@@ -188,6 +188,10 @@ if "$prepare_container"; then
     container_setup_args=(--snakefile workflow/container.smk --software-deployment-method apptainer)
     set -- prepare_container
 fi
+if "$prepare_container" || [[ -n "${PHENORADAR_CONTAINER_RUNTIME:-}" ]]; then
+    PATH=$("$workflow_python" "$root/workflow/scripts/container_runtime.py" --path)
+    export PATH
+fi
 
 export PHENORADAR_STORAGE_CONFIG=${PHENORADAR_STORAGE_CONFIG:-$root/$pipeline_config}
 [[ "$pipeline_config" == /* ]] && export PHENORADAR_STORAGE_CONFIG=$pipeline_config

@@ -14,6 +14,7 @@ from pathlib import Path
 
 from common import now, sha256, write_json
 from container_pull import pull_image
+from container_runtime import resolve_runtime
 from dataset_assets import digest, locked, record, stat_identity, verification_cached, verify
 from verification_cache import active_cache
 
@@ -177,24 +178,17 @@ def fetch_image(config):
         if destination.exists():
             receipt = read_receipt(destination, identity)
             return destination / "genegalleon.sif", receipt
-        runtime = shutil.which("apptainer") or shutil.which("singularity")
-        if not runtime:
-            raise ValueError("install Apptainer or Singularity to fetch/validate the GeneGalleon SIF")
+        runtime = resolve_runtime()
         staging = Path(tempfile.mkdtemp(prefix=".fetch-", dir=base))
         try:
             image = staging / "genegalleon.sif"
             progress(f"fetching {uri} for {identity['architecture']} (first OCI pull converts to SIF)")
             runtime_cache = Path(config["cache_dir"]) / "runtime-cache"
             runtime_cache.mkdir(parents=True, exist_ok=True)
-            scratch = staging / "tmp"
-            scratch.mkdir()
             env = dict(os.environ)
             for prefix in ("APPTAINER", "SINGULARITY"):
-                env[prefix + "_CACHEDIR"] = str(runtime_cache)
-                env[prefix + "_TMPDIR"] = str(scratch)
-            env["TMPDIR"] = str(scratch)
+                env.setdefault(prefix + "_CACHEDIR", str(runtime_cache))
             pull_image(runtime, uri, image, architecture=identity['architecture'], env=env)
-            shutil.rmtree(scratch)
             entry = record(image)
             if not entry["bytes"]: raise ValueError("downloaded GeneGalleon SIF is empty")
             labels = inspect_image(runtime, image)

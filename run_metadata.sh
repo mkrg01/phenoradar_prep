@@ -22,4 +22,9 @@ if [[ ! -f "$root/workflow/scripts/metadata_catalog.py" ]]; then
     fi
 fi
 cd "$root"
-exec "${WORKFLOW_PYTHON:-${DATASET_PYTHON:-python}}" "$root/workflow/scripts/metadata_catalog.py" "$@"
+workflow_python=${WORKFLOW_PYTHON:-${DATASET_PYTHON:-python}}
+if [[ -n "${PHENORADAR_CONTAINER_RUNTIME:-}" ]]; then
+    PATH=$("$workflow_python" "$root/workflow/scripts/container_runtime.py" --path)
+    export PATH
+fi
+exec "$workflow_python" "$root/workflow/scripts/metadata_catalog.py" "$@"

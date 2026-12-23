@@ -710,14 +710,13 @@ def accept_candidate(root, cfg, candidate, allow_review=False):
 
 
 def container(root, cfg):
+    from container_runtime import resolve_runtime
     from dataset_software import fetch_image, inspect_image, validate
     build = yaml.safe_load(path_at(root, cfg['build_config']).read_text())
     settings = dict(build['genegalleon'])
     validate(settings)
     settings['cache_dir'] = str(path_at(root, settings.get('cache_dir', 'resources/software/genegalleon')))
-    runtime = shutil.which('apptainer') or shutil.which('singularity')
-    if not runtime:
-        raise ValueError('metadata preparation requires Apptainer or Singularity')
+    runtime = resolve_runtime()
     if settings.get('image'):
         image = path_at(root, settings['image'])
         labels = inspect_image(runtime, image)

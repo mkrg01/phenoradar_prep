@@ -6,6 +6,7 @@ import subprocess
 import pytest
 
 import container_pull as module
+import container_runtime
 
 
 @pytest.mark.parametrize('env,cpus,memory', [({}, 8, 3814),
@@ -26,8 +27,11 @@ def test_invalid_or_unlimited_budgets_fail_before_pull(cpus, memory, env):
 def runtime(tmp_path, monkeypatch):
     config = tmp_path / 'site.conf'
     config.write_text('allow setuid = no\nmksquashfs procs = 0\n# mksquashfs mem = 1G\n')
-    state = {'suid': '0', 'fail': False, 'inspections': [], 'pulls': [], 'environments': []}
+    state = {'suid': '0', 'build_args': False, 'fail': False, 'inspections': [], 'pulls': [],
+             'environments': [], 'commands': []}
     def output(command, **kwargs):
+        if command[1:] == ['build', '--help']:
+            return '--mksquashfs-args string' if state['build_args'] else ''
         if command[1:] == ['buildcfg']:
             return f'APPTAINER_CONF_FILE={config}\nAPPTAINER_SUID_INSTALL={state["suid"]}\n'
         assert command[1:3] == ['inspect', '--json']
@@ -35,14 +39,19 @@ def runtime(tmp_path, monkeypatch):
         state['inspections'].append(command[-1])
         return json.dumps({'data': {'attributes': {'labels': {}}}})
     def run(command, **kwargs):
-        assert command[:2] == ['apptainer', 'pull']
+        assert command[:2] == ['apptainer', 'build' if state['build_args'] else 'pull']
         env = kwargs['env']
-        assert env['APPTAINER_CONFIG_FILE'] == env['SINGULARITY_CONFIG_FILE']
+        if state['build_args']:
+            assert 'APPTAINER_CONFIG_FILE' not in env
+            assert 'SINGULARITY_CONFIG_FILE' not in env
+        else:
+            assert env['APPTAINER_CONFIG_FILE'] == env['SINGULARITY_CONFIG_FILE']
         assert Path(env['APPTAINER_TMPDIR']).is_dir()
         state['environments'].append(dict(env))
         Path(env['APPTAINER_CACHEDIR']).mkdir(parents=True, exist_ok=True)
         (Path(env['APPTAINER_CACHEDIR']) / 'layer').write_bytes(b'OCI download')
-        state['pulls'].append(Path(env['APPTAINER_CONFIG_FILE']).read_text())
+        state['pulls'].append(Path(env['APPTAINER_CONFIG_FILE']).read_text() if not state['build_args'] else None)
+        state['commands'].append(command)
         Path(command[-2]).write_bytes(b'partial' if state['fail'] else b'complete SIF')
         if state['fail']:
             raise subprocess.CalledProcessError(255, command)
@@ -71,8 +80,10 @@ def test_bounded_pull_preserves_site_config_and_reuses_offline(tmp_path, runtime
     assert not list(image.parent.glob('.container-*'))
 
 
-def test_failed_conversion_never_publishes_partial_cache(tmp_path, runtime):
+@pytest.mark.parametrize('build_args', [False, True])
+def test_failed_conversion_never_publishes_partial_cache(tmp_path, runtime, build_args):
     config, state = runtime
+    state['build_args'] = build_args
     image = tmp_path / 'cache/release.simg'
     state['fail'] = True
     with pytest.raises(subprocess.CalledProcessError):
@@ -99,6 +110,37 @@ def test_setuid_runtime_without_site_caps_stops_before_unbounded_pull(tmp_path, 
     with pytest.raises(ValueError, match='administrator mksquashfs'):
         module.pull_image('apptainer', 'docker://release', tmp_path / 'image.sif', env={})
     assert not state['pulls']
+
+
+@pytest.mark.parametrize('site,limits', [
+    ('mksquashfs procs = 0\n', '-processors 4 -mem 3814M'),
+    ('mksquashfs procs = 1\nmksquashfs mem = 512M\n', '-processors 1 -mem 512M'),
+])
+def test_setuid_build_args_respect_budget_and_site_limits(tmp_path, runtime, site, limits):
+    config, state = runtime
+    config.write_text(site)
+    state.update(suid='1', build_args=True)
+    image = tmp_path / 'image.sif'
+    module.pull_image('apptainer', 'docker://release', image, cpus=4, architecture='amd64', env={})
+    assert state['commands'][0][1:6] == ['build', '--mksquashfs-args', limits, '--arch', 'amd64']
+    assert config.read_text() == site
+    assert image.read_bytes() == b'complete SIF'
+    assert not list(tmp_path.glob('.container-*'))
+
+
+def test_explicit_runtime_path_supplies_singularity_for_worker_commands(tmp_path, monkeypatch):
+    bin_dir = tmp_path / 'site' / 'bin'
+    bin_dir.mkdir(parents=True)
+    runtime = bin_dir / 'apptainer'
+    runtime.write_text('#!/bin/sh\nexit 0\n')
+    runtime.chmod(0o755)
+    monkeypatch.setenv('PATH', '/usr/bin:/bin')
+    monkeypatch.setenv('PHENORADAR_CONTAINER_RUNTIME', str(runtime))
+    assert container_runtime.resolve_runtime() == str(runtime)
+    with pytest.raises(ValueError, match='singularity compatibility'):
+        container_runtime.workflow_path()
+    (bin_dir / 'singularity').symlink_to(runtime.name)
+    assert container_runtime.workflow_path() == f'{bin_dir}:/usr/bin:/bin'
 
 
 @pytest.mark.parametrize('fail', [False, True])

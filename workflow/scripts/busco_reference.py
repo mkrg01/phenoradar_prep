@@ -13,6 +13,7 @@ import tempfile
 
 from common import mount_csv, now, write_json
 from dataset_assets import ProductIntegrityError, UncachedVerification, digest, record, verify
+from container_runtime import resolve_runtime
 
 
 DESTINATION = '/usr/local/db/busco_downloads'
@@ -40,9 +41,7 @@ def runtime():
     if (os.environ.get('GG_CONTAINER_RUNTIME', 'auto') != 'auto'
             or os.environ.get('GG_CONTAINER_DOCKER_IMAGE') or os.environ.get('GG_WRAPPER_IMAGE')):
         raise ValueError('shared references require the Apptainer runtime; set busco.cache_dir and taxonomy.cache_dir to null to disable')
-    command = shutil.which('singularity') or shutil.which('apptainer')
-    if not command:
-        raise ValueError('shared references require Apptainer')
+    command = resolve_runtime()
     version = subprocess.check_output([command, '--version'], text=True).strip()
     help_text = subprocess.check_output([command, 'exec', '--help'], text=True)
     if 'apptainer' not in version.lower() or '--mount' not in help_text:
