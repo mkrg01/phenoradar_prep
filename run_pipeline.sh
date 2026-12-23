@@ -96,6 +96,9 @@ else
     root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 fi
 cd "$root"
+# Apptainer can skip its automatic CWD mount when a host path resolves
+# differently inside the image. Use the real repository path for all launches.
+root=$(pwd -P)
 
 if [[ "$executor" == auto ]]; then
     if "$explicit_local" && ! "$cluster_mode"; then
@@ -225,5 +228,5 @@ printf -v container_root '%q' "$root"
 exec "${controller_prefix[@]}" "$snakemake_bin" --printshellcmds --rerun-incomplete \
     --snakefile "$snakefile" \
     --software-deployment-method conda apptainer \
-    --apptainer-args "--cleanenv --bind $container_root" "${workflow_args[@]}" \
+    --apptainer-args "--cleanenv --bind $container_root --pwd $container_root" "${workflow_args[@]}" \
     "${container_setup_args[@]}" --executor "$executor" "${allocation_args[@]}" -- "$@"

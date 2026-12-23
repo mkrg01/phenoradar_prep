@@ -34,7 +34,7 @@ def batch_workspace(tmp_path):
 
 
 @pytest.mark.parametrize("mode,exit_code", [("batch_node", 0), ("batch_cpu", 7),
-                                         ("direct", 0), ("direct", 7)])
+                                         ("batch_symlink", 0), ("direct", 0), ("direct", 7)])
 def test_launcher_arguments_and_exit_status(batch_workspace, tmp_path, mode, exit_code):
     checkout, script, env = batch_workspace
     capture = tmp_path / "capture.json"
@@ -58,6 +58,10 @@ def test_launcher_arguments_and_exit_status(batch_workspace, tmp_path, mode, exi
                  "--set-threads", "odb_map=1", "--set-resources", "odb_map:mem_mb=3000",
                  "--", "references", "proteins"]
     cwd = checkout
+    if mode == "batch_symlink":
+        cwd = tmp_path / "logical checkout"
+        cwd.symlink_to(checkout, target_is_directory=True)
+        env["PWD"] = str(cwd)
     if mode == "direct":
         env = {k: v for k, v in env.items() if not k.startswith("SLURM_")}
         script = checkout / "run_pipeline.sh"
@@ -77,7 +81,7 @@ def test_launcher_arguments_and_exit_status(batch_workspace, tmp_path, mode, exi
     deployment_index = argv.index("--software-deployment-method")
     assert argv[deployment_index + 1:deployment_index + 3] == ["conda", "apptainer"]
     assert shlex.split(argv[argv.index("--apptainer-args") + 1]) == [
-        "--cleanenv", "--bind", str(checkout)]
+        "--cleanenv", "--bind", str(checkout), "--pwd", str(checkout)]
     assert argv[argv.index("--config") + 1] == "mem_gb=99"
     assert argv[argv.index("--set-threads") + 1] == "odb_map=1"
     assert argv[argv.index("--set-resources") + 1] == "odb_map:mem_mb=3000"
@@ -231,7 +235,7 @@ rule task:
         if mode.endswith("_equals"):
             assert container_args == custom_container_args
         else:
-            assert shlex.split(container_args) == ["--cleanenv", "--bind", str(checkout)]
+            assert shlex.split(container_args) == ["--cleanenv", "--bind", str(checkout), "--pwd", str(checkout)]
     assert f"Provided cores: {expected_cores}" in result.stdout + result.stderr
     assert f"mem_mb={expected_memory}" in result.stdout + result.stderr
     assert "odb_slots" not in result.stdout + result.stderr
