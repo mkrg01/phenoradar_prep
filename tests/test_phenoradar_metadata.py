@@ -139,6 +139,8 @@ def test_bad_pair_merges_are_rejected(inputs, tmp_path, damage, message):
 
 
 @pytest.mark.parametrize("trait", ["species", *TAXONOMY_RANKS, "contrast_pair_id", "contrast_pair_id_all",
+                                   "representative", "is_representative_all", "representative_pair_id",
+                                   "representative_pair_id_phenotyped",
                                    "phylogenetic_block_id", "phylogenetic_block_id_representatives", "", " C4", "C4\n"])
 def test_trait_column_cannot_conflict_with_output(trait):
     with pytest.raises(ValueError, match="non-reserved output column"):

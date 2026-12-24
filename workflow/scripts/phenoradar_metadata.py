@@ -10,12 +10,14 @@ from species_traits import read_species_traits
 from sample_identity import traits_for_samples
 
 TAXONOMY_RANKS = ["kingdom", "phylum", "class", "order", "family", "genus"]
+REPRESENTATIVE_COLUMNS = ("representative", "is_representative", "representative_pair_id")
 
 
 def fields(trait="C4"):
     if (not isinstance(trait, str) or not trait.strip() or trait != trait.strip()
             or any(c in trait for c in "\t\r\n")
             or trait in {"species", "contrast_pair_id", *TAXONOMY_RANKS}
+            or any(trait == col or trait.startswith(col + "_") for col in REPRESENTATIVE_COLUMNS)
             or trait.startswith("contrast_pair_id_")
             or trait == CLADE_COLUMN or trait.startswith(CLADE_COLUMN + "_")
             or canonical_column(trait) == BLOCK_COLUMN
@@ -96,12 +98,14 @@ def taxonomy_for(metadata, selected):
     return result
 
 
-def with_pairs(rows, pairs, trait="C4"):
+def with_pairs(rows, pairs, trait="C4", *, include_representatives=False):
     """Left-join one contrast result, replacing pair IDs and preserving base order."""
     result = _base_rows(rows, trait)
     by_species = {row["species"]: row for row in result}
     for row in result:
         row["contrast_pair_id"] = ""
+        if include_representatives:
+            row.update(dict.fromkeys(REPRESENTATIVE_COLUMNS, ""))
         if CLADE_COLUMN in row:
             row[CLADE_COLUMN] = ""
         if "phylogenetic_block_id" in row:
@@ -118,6 +122,16 @@ def with_pairs(rows, pairs, trait="C4"):
         if _trait(pair[trait], name) != row[trait]:
             raise ValueError("contrast trait differs from base metadata: " + name)
         row["contrast_pair_id"] = pair["contrast_pair_id"].strip()
+        if include_representatives:
+            representative = pair.get("representative", "").strip()
+            flag = pair.get("is_representative", "").strip()
+            expected = "1" if representative == name else "0"
+            if (representative or flag) and flag != expected:
+                raise ValueError("representative flag differs from representative ID: " + name)
+            row["representative"] = representative
+            row["is_representative"] = flag
+            if flag == "1":
+                row["representative_pair_id"] = row["contrast_pair_id"]
         if CLADE_COLUMN in pair:
             row[CLADE_COLUMN] = pair[CLADE_COLUMN].strip()
         if "phylogenetic_block_id" in pair:

@@ -81,9 +81,17 @@ trees contribute metadata, this column has the corresponding tree suffix.
 Use the species tree and group IDs from the same branch to keep the IDs in
 ascending order down the PhenoRadar tree heatmap.
 
-`trait_clade_id` is recorded in each branch's `contrast/species_metadata.tsv`.
-The combined PhenoRadar metadata contains pair/block IDs from the selected
-branches, rather than the branch-specific trait-clade and display-sample fields.
+The combined metadata copies `representative` (the selected sample ID) and
+`is_representative` (1 or 0) from each branch's `contrast/species_metadata.tsv`.
+`representative_pair_id` contains the pair ID only for the selected sample
+on each side of a contrast pair. All three columns follow the same tree suffix
+rule as `trait_clade_id`. Older sources without these annotations leave them blank.
+
+For fixed representatives in PhenoRadar, set
+`sampling.training_subset_col: representative_pair_id`. For a random sample
+per side, use `contrast_pair_id` with `strategy: group_balanced` and
+`max_samples_per_trait_state_per_group: 1`. Keep the same split group for
+both. A nonempty-value filter on `is_representative` would also include zeros.
 
 For leave-one-group-out validation on phylogenetic blocks:
 

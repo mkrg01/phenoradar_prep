@@ -58,6 +58,41 @@ def test_explicit_sources_keep_cohort_taxonomy_missing_values_and_branch_identit
     assert report['sources']['base']['path'] == 'metadata/species_metadata_base.tsv'
 
 
+@pytest.mark.parametrize('multiple', [False, True])
+def test_pair_representatives_follow_saved_branch_and_sample_ids(cohort, multiple):
+    kwargs, paths = cohort
+    for branch, path in paths.items():
+        rows = read_tsv(path)
+        names = [r['species'] for r in rows]
+        # Different runs of the same species can represent different clades.
+        reps = [names[1], names[1], names[2], ''] if branch == 'representatives' else [*names[:3], '']
+        for row, rep in zip(rows, reps):
+            row.update(representative=rep, is_representative='1' if rep == row['species'] else '0')
+        write_tsv(path, list(rows[0]), reversed(rows))
+    tables = paths if multiple else {'representatives': paths['representatives']}
+    result = create(**kwargs, pair_tables=tables)
+    assert validate(kwargs['output'], 'habit') == result
+    suffix = '_representatives' if multiple else ''
+    assert [r['representative' + suffix] for r in result] == [names[1], names[1], names[2], '']
+    assert [r['is_representative' + suffix] for r in result] == ['0', '1', '1', '0']
+    assert [r['representative_pair_id' + suffix] for r in result] == ['', '7', '7', '']
+    assert 'busco_percent' not in result[0]
+    if multiple:
+        assert 'representative_pair_id' not in result[0]
+        assert [r['is_representative_all'] for r in result] == ['1', '1', '1', '0']
+        assert [r['representative_pair_id_all'] for r in result] == ['2', '', '2', '']
+
+
+def test_inconsistent_representative_flag_fails_before_writing(cohort):
+    kwargs, paths = cohort
+    rows = read_tsv(paths['all'])
+    rows[0].update(representative=rows[0]['species'], is_representative='0')
+    write_tsv(paths['all'], list(rows[0]), rows)
+    with pytest.raises(ValueError, match='representative flag'):
+        create(**kwargs, pair_tables={'all': paths['all']})
+    assert not kwargs['output'].exists()
+
+
 def test_partial_contrast_tables_leave_other_samples_unpaired(cohort):
     kwargs, paths = cohort
     path = paths['representatives']
@@ -66,6 +101,8 @@ def test_partial_contrast_tables_leave_other_samples_unpaired(cohort):
     result = create(**kwargs, pair_tables={'representatives': path})
     assert [r['contrast_pair_id'] for r in result] == ['7', '', '', '']
     assert [r['trait_clade_id'] for r in result] == ['2', '', '', '']
+    assert all(r['representative_pair_id'] == r['is_representative'] == r['representative'] == ''
+               for r in result)
 
 
 @pytest.mark.parametrize('branches', [[], ['all'], ['all', 'representatives']])
@@ -88,18 +125,20 @@ def test_expanded_assignments_keep_original_pairs_and_separate_tree_branches(coh
         assert [r['phylogenetic_block_id_representatives'] for r in rows] == ['7', '7', '7', '']
 
 
-def test_schema_one_metadata_remains_verifiable_without_expanded_column(cohort):
+@pytest.mark.parametrize('version', [1, 4])
+def test_older_metadata_remains_verifiable_without_representative_columns(cohort, version):
     kwargs, paths = cohort
     create(**kwargs, pair_tables={'representatives': paths['representatives']})
     output = kwargs['output']
     info = json.loads(output.with_suffix('.json').read_text())
     columns, rows = assemble(kwargs['base'], kwargs['taxonomy'], {'representatives': paths['representatives']},
-                             'habit', include_expanded=False, include_trait_clades=False)
+                             'habit', schema_version=version)
     write_tsv(output, columns, rows)
-    info.update(schema_version=1, output=dict(file_record(output), path='metadata/species_metadata.tsv'))
+    info.update(schema_version=version, output=dict(file_record(output), path='metadata/species_metadata.tsv'))
     write_json(output.with_suffix('.json'), info)
     assert validate(output, 'habit') == rows
-    assert 'phylogenetic_block_id' not in rows[0]
+    assert ('phylogenetic_block_id' in rows[0]) == (version == 4)
+    assert 'representative' not in rows[0]
 
 
 @pytest.mark.parametrize('problem', ['unknown_branch', 'unknown_sample', 'trait_mismatch', 'duplicate',

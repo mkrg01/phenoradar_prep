@@ -6,13 +6,14 @@ from pathlib import Path
 
 from common import file_record, now, sha256, write_json, write_tsv
 from contrast_metadata import BLOCK_COLUMN, CLADE_COLUMN
-from phenoradar_metadata import fields, read_base, taxonomy_for, with_pairs
+from phenoradar_metadata import REPRESENTATIVE_COLUMNS, fields, read_base, taxonomy_for, with_pairs
 
 
 BRANCHES = {"all", "phenotyped", "representatives"}
+SCHEMA_VERSION = 5
 
 
-def assemble(base, taxonomy, pair_tables, trait="C4", include_expanded=True, include_trait_clades=True):
+def assemble(base, taxonomy, pair_tables, trait="C4", *, schema_version=SCHEMA_VERSION):
     if not isinstance(pair_tables, dict) or set(pair_tables) - BRANCHES:
         raise ValueError("contrast sources must name all, phenotyped, or representatives")
     rows = read_base(base, trait)
@@ -25,17 +26,18 @@ def assemble(base, taxonomy, pair_tables, trait="C4", include_expanded=True, inc
         row["contrast_pair_id"] = ""
         row[BLOCK_COLUMN] = ""
     columns = fields(trait)
-    if include_expanded:
-        columns.append(BLOCK_COLUMN)
     annotations = ["contrast_pair_id"]
-    if include_expanded:
+    if schema_version >= 2:
+        columns.append(BLOCK_COLUMN)
         annotations.append(BLOCK_COLUMN)
-    if include_trait_clades:
+    if schema_version >= 4:
         annotations.append(CLADE_COLUMN)
+    if schema_version >= 5:
+        annotations.extend(REPRESENTATIVE_COLUMNS)
     # Start from canonical columns, so a former pair source never leaks through.
     rows = [{key: row[key] for key in columns} for row in rows]
     for branch, path in sorted(pair_tables.items()):
-        joined = with_pairs(rows, path, trait)
+        joined = with_pairs(rows, path, trait, include_representatives=schema_version >= 5)
         for annotation in annotations:
             key = annotation if len(pair_tables) == 1 else annotation + "_" + branch
             if key not in columns:
@@ -66,7 +68,7 @@ def create(base, taxonomy, output, pair_tables=None, trait="C4"):
                "contrasts": {key: relative(path) for key, path in sorted(pair_tables.items())}}
     write_tsv(output, columns, rows)
     write_json(output.with_suffix(".json"), {
-        "schema_version": 4, "created_at": now(), "trait": trait, "samples": len(rows),
+        "schema_version": SCHEMA_VERSION, "created_at": now(), "trait": trait, "samples": len(rows),
         "pair_policy": "single_source" if len(pair_tables) == 1 else "separate_columns" if pair_tables else "no_contrasts",
         "sources": sources, "output": dict(file_record(output), path=str(output.relative_to(root))),
     })
@@ -78,7 +80,7 @@ def validate(output, trait="C4"):
     output = Path(output).resolve()
     root = output.parent.parent
     info = json.loads(output.with_suffix(".json").read_text())
-    if info.get("schema_version") not in {1, 2, 3, 4} or info.get("trait") != trait:
+    if info.get("schema_version") not in range(1, SCHEMA_VERSION + 1) or info.get("trait") != trait:
         raise ValueError("consumer metadata provenance differs from the requested trait")
     def source(record):
         path = Path(record["path"])
@@ -94,8 +96,7 @@ def validate(output, trait="C4"):
         raise ValueError("consumer metadata pair policy differs from its sources")
     columns, expected = assemble(source(sources["base"]), source(sources["taxonomy"]),
                                  {branch: source(record) for branch, record in sources["contrasts"].items()}, trait,
-                                 include_expanded=info["schema_version"] >= 2,
-                                 include_trait_clades=info["schema_version"] >= 4)
+                                 schema_version=info["schema_version"])
     actual = read_base(output, trait)
     if (source(info["output"]) != output or not actual or list(actual[0]) != columns
             or actual != expected or info["samples"] != len(expected)):

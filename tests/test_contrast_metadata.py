@@ -37,7 +37,8 @@ def test_legacy_inputs_emit_new_names_and_old_outputs_remain_verifiable(cohort):
     assert "expanded_pair_clade_id" not in expected[0]
     assert "trait_clade_id" in expected[0]
     # Schema 2 used the old block column and did not export trait-clade IDs.
-    legacy_expected = [{k: v for k, v in row.items() if k != "trait_clade_id"} for row in expected]
+    added = {"trait_clade_id", "representative", "is_representative", "representative_pair_id"}
+    legacy_expected = [{k: v for k, v in row.items() if k not in added} for row in expected]
     columns = ["expanded_pair_clade_id" if k == "phylogenetic_block_id" else k for k in legacy_expected[0]]
     legacy = [{("expanded_pair_clade_id" if k == "phylogenetic_block_id" else k): v
                for k, v in row.items()} for row in legacy_expected]
