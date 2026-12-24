@@ -371,7 +371,8 @@ rule phylogeny:
 rule phylogeny_prepare:
     input:
         lambda wc: requested_phylogeny("phylogeny_prepare", phylogeny_targets(
-            ["plan/markers.tsv", "plan/species.tsv", "plan/marker_stats.tsv", "plan/provenance.json"]))
+            ["plan/markers.tsv", "plan/species.tsv", "plan/marker_stats.tsv", "plan/provenance.json",
+             "rooting/anchor.txt", "rooting/anchor.json"]))
 
 
 rule taxonomy_check:

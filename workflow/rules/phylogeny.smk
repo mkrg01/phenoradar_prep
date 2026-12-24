@@ -77,10 +77,9 @@ checkpoint select_phenotyped_species:
 checkpoint plan_phylogeny:
     input:
         samples=phylogeny_samples,
-        anchor=f"{PHYLO_RUN}/rooting/anchor.txt",
         tables=phylogeny_tables,
         code=f"{SCRIPTS}/busco_phylogeny.py",
-        common=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/sample_identity.py", f"{SCRIPTS}/phylogeny_outgroup.py"]
+        common=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/sample_identity.py"]
     output:
         species=f"{PHYLO_RUN}/plan/species.tsv",
         markers=f"{PHYLO_RUN}/plan/markers.tsv",
@@ -88,14 +87,14 @@ checkpoint plan_phylogeny:
         provenance=f"{PHYLO_RUN}/plan/provenance.json"
     params:
         outdir=f"{PHYLO_RUN}/plan",
-        settings=json.dumps({k: PHY[k] for k in ["outgroup", "busco_full_dir", "lineage",
+        settings=json.dumps({k: PHY[k] for k in ["busco_full_dir", "lineage",
             "min_taxa", "max_markers"]}, sort_keys=True)
     log: f"{LOG}/{{phylo_branch}}/plan.log"
     conda: "../envs/phylogeny.yaml"
     resources: mem_mb=4000
     shell:
         "{PYTHON:q} {input.code:q} plan --samples {input.samples:q} "
-        "--outgroup-file {input.anchor:q} --outdir {params.outdir:q} --settings {params.settings:q} > {log:q} 2>&1"
+        "--outdir {params.outdir:q} --settings {params.settings:q} > {log:q} 2>&1"
 
 
 rule extract_busco_proteins:

@@ -73,6 +73,13 @@ the other with multiple species.
 For other `auto` cases, nwkit tries NCBI, OpenTree, and TimeTree in that order.
 The latter two query by scientific name. If the references cannot resolve a
 split, check `rooting/outgroup.log` and specify `phylogeny.outgroup` explicitly.
+More than two basal clades in `rooting/anchor.json` indicate an unresolved
+NCBI root. Use independent phylogenetic evidence to choose an explicit outgroup.
+
+Outgroup selection is independent of BUSCO marker selection and gene-tree
+inference. A change to the outgroup alone leaves those steps eligible for
+reuse. Use `phylogeny_prepare` to review the new anchor before requesting
+the species tree.
 
 Rooting preserves the inferred topology and branch lengths. A new root splits
 its edge at the midpoint. treePL uses the rooted split for dating. The branch lengths

@@ -487,6 +487,35 @@ def phylogeny_inputs(tmp_path):
     return source, species
 
 
+def test_outgroup_change_reuses_marker_plan(tmp_path, workflow_project, seed_taxonomy):
+    pytest.importorskip("snakemake")
+    source, species = phylogeny_inputs(tmp_path)
+    seed_taxonomy(source / "taxa.sqlite")
+    env = {**os.environ, "PATH": str(Path(sys.executable).parent) + os.pathsep + os.environ.get("PATH", ""),
+           "XDG_CACHE_HOME": str(tmp_path / "cache")}
+    config = tmp_path / "config.yaml"
+    argv = [sys.executable, "-m", "snakemake", "--snakefile", str(ROOT / "workflow/Snakefile"),
+            "--configfile", str(config), "--cores", "1", "--", "phylogeny_prepare"]
+    phylogeny = workflow_project / "results/test/phylogeny/all"
+    anchor = phylogeny / "rooting/anchor.txt"
+
+    def prepare(outgroup):
+        config.write_text(yaml.safe_dump({"run_name": "test", "phylogeny": {
+            "trees": ["all"], "outgroup": outgroup,
+        }}))
+        result = subprocess.run(argv, cwd=workflow_project, env=env, text=True,
+                                capture_output=True, timeout=120)
+        assert result.returncode == 0, result.stdout + result.stderr + "\n".join(
+            path.read_text()[-3000:] for path in (tmp_path / "logs").rglob("*.log"))
+        assert anchor.read_text().splitlines() == [outgroup]
+
+    prepare(species[0])
+    marker_plan = {path: path.stat().st_mtime_ns for path in (phylogeny / "plan").iterdir()}
+    assert len(marker_plan) == 4
+    prepare(species[1])
+    assert {path: path.stat().st_mtime_ns for path in marker_plan} == marker_plan
+
+
 def test_real_phylogeny_workflow_and_unchanged_rerun(tmp_path, command_environment, workflow_project, seed_taxonomy):
     snakemake = os.environ.get("SNAKEMAKE_BIN") or shutil.which("snakemake")
     famsa = os.environ.get("FAMSA_BIN") or shutil.which("famsa")
