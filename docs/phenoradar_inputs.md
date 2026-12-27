@@ -26,6 +26,29 @@ tips. Keep repeated samples of a species in the same validation group.
 PhenoRadar accepts plain and gzip-compressed expression tables, sequence TPM,
 and alignment FASTA files. The workflow writes these large outputs as gzip files.
 
+## Names for the Rust workflow
+
+Prepare the name tables once for a dataset, including an existing dataset.
+Use the same node and reference release as the OG assignments. For example,
+run the following from the project root.
+
+```sh
+python workflow/scripts/prepare_phenoradar_annotations.py \
+  --odb-descriptions "$ODB_DATA/og_descriptions_tsv/3193.tsv" \
+  --orthodb-release v12 --download-kegg-names --out annotations
+```
+
+This writes `orthodb/orthogroups.tsv`, three KEGG name tables and
+`name_provenance.json` with source and product checksums. Existing name
+tables are protected. Keep `kegg/*_names.tsv` with the corresponding
+KEGG membership files. Use `orthogroup_names: annotations/orthodb/orthogroups.tsv`
+in the PhenoRadar run YAML for either mode.
+
+Omit `--download-kegg-names` for OrthoDB alone. For offline KEGG use
+`--kegg-lists DIR` containing the raw [KEGG list](https://www.kegg.jp/kegg/rest/keggapi.html)
+responses `ko.tsv`, `module.tsv` and `pathway.tsv`. Preserve this snapshot
+when reusing a run. Name updates leave the original memberships unchanged.
+
 ## Expression settings
 
 ```yaml
