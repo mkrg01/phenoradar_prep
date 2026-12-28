@@ -14,7 +14,7 @@ import tarfile
 from pathlib import Path
 
 from common import atomic_writer, file_record, now, sha256, write_json
-from odb_environment import command_path, odb_environment, software_records
+from odb_environment import command_path, odb_environment, pin_local_api, software_records
 from cleanup_work import cleanup
 from product_storage import decoded_sha256, stage_product, product_record
 from odb_settings import check_release, pin_reference
@@ -220,6 +220,8 @@ def run(manifest, reference, output_dir, work_dir, label, command="ODB-mapper", 
                     tool_inputs.append(str(path))
                 with atomic_writer(tool_manifest) as handle:
                     handle.write('\n'.join(tool_inputs) + '\n')
+            if directory.startswith('odb'):
+                pin_local_api(env, work, ref["api_version"].replace('-', '.'))
             local_data = stage_reference_data(data, work / "reference-data")
             subprocess.run(["bash", str(scripts / "odb_map.sh"), command, str(tool_manifest),
                             label, str(node), version, str(local_data), str(work), str(jobs), str(batch_size)],

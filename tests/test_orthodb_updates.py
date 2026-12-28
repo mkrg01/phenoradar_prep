@@ -349,3 +349,46 @@ def test_point_release_is_locked_and_separate(tmp_path, fake_odb, monkeypatch):
     with pytest.raises(ValueError, match='requested v12.2'):
         prepare_reference(tmp_path / 'ref', command=str(fake_odb), version='v12.2')
     assert not (tmp_path / 'ref/reference.json').exists()
+
+
+def test_pin_release_metadata_offline(tmp_path):
+    from odb_environment import pin_local_api
+    metadata = {}
+    pin_local_api(metadata, tmp_path, 'v12.2')
+    assert metadata == {'ODBAPI_URL_VERSION': 'odb12v2', 'ODBAPI_URL_BASE': (tmp_path / 'api').as_uri()}
+    assert json.loads((tmp_path / 'api/v12-2/orthodb_release_id').read_text()) == 'v12.2'
+    with pytest.raises(ValueError, match='exact release'):
+        pin_local_api(metadata, tmp_path, 'v12')
+
+
+def test_local_orthologer_392_snapshot(tmp_path, fake_odb):
+    mapper = Path(fake_odb)
+    mapper.write_text(mapper.read_text().replace(
+        "root = Path(os.environ['ODBMAPPER_WORK']) / version",
+        "assert version == 'odb12v2'\n"
+        "assert os.environ['ODBAPI_URL_BASE'].startswith('file://')\n"
+        "root = Path(os.environ['ODBMAPPER_WORK_BASE']) / version\n"
+        "version = 'v12-2'").replace(
+        "conf = project / 'orthologer_conf.sh'",
+        "(project / 'orthomapper_conf.sh').touch()\n"
+        "    (root / 'data/odb12v2').mkdir(exist_ok=True)\n"
+        "    conf = project / 'orthologer_conf.sh'").replace(
+        "(root / 'data/tiny.db').write_bytes(b'x' * 1024**2)",
+        "db = root / 'data/odb12v2'\n"
+        "    assert f'MAP_ORTHODB_DATA={db}' in (project / 'orthomapper_conf.sh').read_text()\n"
+        "    assert (db / 'eukaryota/Cluster/3193.og').stat().st_size == 1024**2"))
+    source = tmp_path / 'odb12v2'
+    og = source / 'eukaryota/Cluster/3193.og'
+    og.parent.mkdir(parents=True)
+    og.write_bytes(b'x' * 1024**2)
+    ref = tmp_path / 'ref'
+    with pytest.raises(ValueError, match='installed'):
+        prepare_reference(ref, command=str(mapper), version='v12.2', local_data=source)
+    (source / 'og_descriptions_tsv').mkdir()
+    (source / 'og_descriptions_tsv/3193.tsv').write_text('test')
+    result = prepare_reference(ref, command=str(mapper), version='v12.2', local_data=source)
+    assert result['files_checked'] == 2
+    og.write_bytes(b'changed')
+    from verify_odb_reference import verify
+    verify(ref / 'reference.json')
+    assert prepare_reference(ref, version='v12.2')['files_checked'] == 2

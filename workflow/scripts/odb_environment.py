@@ -3,7 +3,8 @@ import os
 import shutil
 from pathlib import Path
 
-from common import file_record
+from common import file_record, write_json
+from odb_settings import mapper_version
 
 
 def odb_environment(prefix, version):
@@ -21,6 +22,16 @@ def odb_environment(prefix, version):
         env["PATH"] = str(Path(prefix, "bin")) + os.pathsep + env["PATH"]
         env["CONDA_PREFIX"] = prefix
     return env
+
+
+def pin_local_api(env, work, release):
+    """Orthologer 3.9 re-resolves v12-2 inside child processes, even offline."""
+    env['ODBAPI_URL_VERSION'] = mapper_version(release)
+    if '.' not in release:
+        raise ValueError('offline mapping requires an exact release such as v12.2')
+    base = Path(work).resolve() / 'api'
+    write_json(base / release.replace('.', '-') / 'orthodb_release_id', release)
+    env['ODBAPI_URL_BASE'] = base.as_uri()
 
 
 def command_path(command, env):

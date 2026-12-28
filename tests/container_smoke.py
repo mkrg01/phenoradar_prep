@@ -226,7 +226,7 @@ def check_environment(name):
             assert len(records) == 2 and columns
         elif name == "odb":
             from check_odb_runtime import check
-            assert check(work_dir=work)["checks"]["fasta_import"] == "passed"
+            assert check(work_dir=work, version="v12.2")["checks"]["fasta_import"] == "passed"
     print(f"PASS {name}", flush=True)
 
 

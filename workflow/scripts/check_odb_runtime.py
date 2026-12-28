@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Check native Orthologer FASTA import before scheduling mapping chunks."""
 import argparse
-import json
 import os
 from pathlib import Path
 import re
@@ -9,7 +8,7 @@ import subprocess
 import tempfile
 
 from common import file_record, now, write_json
-from odb_environment import command_path, odb_environment
+from odb_environment import command_path, odb_environment, pin_local_api
 from odb_settings import mapper_version
 
 PROTEIN = ">query\nMKWVTFISLLFLFSSAYSRGVFRRDTHKSEIAHRFKDLGE\n"
@@ -38,10 +37,8 @@ def check(command="ODB-mapper", prefix="", version="v12", work_dir=None):
         env.update(HOME=str(work), TMPDIR=str(work), PYTHONDONTWRITEBYTECODE="1")
         # Native setup queries this metadata even for a reference-free import.
         # Keep the probe offline; actual reference setup/mapping use their own env.
-        api = work / "api" / version
-        api.mkdir(parents=True)
-        (api / "orthodb_release_id").write_text(json.dumps(version if "." in version else version + ".0") + "\n")
-        env["ODBAPI_URL_BASE"] = (work / "api").as_uri()
+        probe = version if "." in version else version + (".2" if version == "v12" else ".0")
+        pin_local_api(env, work, probe)
         fasta = work / "input.faa"
         fasta.write_text(PROTEIN)
         commands = []

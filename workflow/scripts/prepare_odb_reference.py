@@ -4,16 +4,33 @@ import argparse
 import fcntl
 import json
 import re
+import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 from common import atomic_writer, file_record, now, sha256, write_json
-from odb_environment import command_path, odb_environment, software_records
+from odb_environment import command_path, odb_environment, pin_local_api, software_records
 from odb_settings import check_release, mapper_version, pin_reference, validate as validate_odb
 from check_odb_runtime import check as check_runtime
 
 
-def _initialize(reference_dir, command="ODB-mapper", prefix="", version="v12", node=3193):
+def import_data(source, dest):
+    """Publish a complete private copy. A retry must see the same bytes."""
+    if dest.is_symlink() or dest.resolve().is_relative_to(source) or source.is_relative_to(dest.resolve()):
+        raise ValueError('mapper data paths overlap or contain an unsafe link')
+    paths = list(source.rglob('*'))
+    if any(p.is_symlink() or not (p.is_file() or p.is_dir()) for p in paths):
+        raise ValueError('local mapper data must be self-contained')
+    if not dest.exists() or not any(dest.iterdir()):
+        with tempfile.TemporaryDirectory(dir=dest.parent, prefix='import-') as tmp:
+            staged = Path(tmp) / dest.name
+            shutil.copytree(source, staged)
+            staged.rename(dest)
+    return {str(p.relative_to(source)): sha256(p) for p in paths if p.is_file()}
+
+
+def _initialize(reference_dir, command="ODB-mapper", prefix="", version="v12", node=3193, local_data=None):
     root = Path(reference_dir).resolve()
     validate_odb({'version': version})
     if type(node) is not int or node < 1:
@@ -38,6 +55,14 @@ def _initialize(reference_dir, command="ODB-mapper", prefix="", version="v12", n
         # Check new downloads without adding run-specific dependencies to a frozen snapshot.
         check_runtime(command=command, prefix=prefix, version=version, work_dir=root)
         settings = {"node": node, "version": version, "command": command}
+        if local_data is not None:
+            pin_local_api(env, root, version)
+            local = Path(local_data).resolve()
+            if (local.name != mapper_version(version)
+                    or not (local / 'og_descriptions_tsv' / f'{node}.tsv').is_file()
+                    or not any(p.is_file() for p in local.glob(f'*/Cluster/{node}.og'))):
+                raise ValueError(f'expected installed {version} mapper data for node {node} under {local}')
+            settings['local_data'] = str(local)
         setup = root / "setup_identity.json"
         if setup.exists() and json.loads(setup.read_text()) != settings:
             raise ValueError("incomplete reference has different settings; use a new reference directory")
@@ -53,6 +78,16 @@ def _initialize(reference_dir, command="ODB-mapper", prefix="", version="v12", n
         # 3.9 uses the resolved database ID, e.g. odb13v0. Freeze it before download.
         if directory != version:
             env["ODBAPI_URL_VERSION"] = directory
+            db = project.parent / "data" / directory
+            # 3.9.2 sets this for MAP but leaves it empty for DOWNLOAD and DBINFO.
+            # Set it in this generated project only, leaving the installation intact.
+            conf = project / "orthomapper_conf.sh"
+            if conf.is_file():
+                lines = [s for s in conf.read_text().splitlines() if not s.startswith("MAP_ORTHODB_DATA=")]
+                with atomic_writer(conf) as handle:
+                    handle.write("\n".join([*lines, f"MAP_ORTHODB_DATA={db}", ""]))
+            if local_data is not None:
+                imported = import_data(local, db)
         subprocess.run([command, 'DOWNLOAD', str(node)], env=env, check=True)
         data = project.parent / "data"
         files = sorted(p for p in data.rglob("*") if p.is_file())
@@ -63,14 +98,20 @@ def _initialize(reference_dir, command="ODB-mapper", prefix="", version="v12", n
                 subprocess.run([command, *args], env=env, stdout=handle, check=True)
         print(f"Recording SHA256 checksums for {len(files)} reference files", flush=True)
         inventory = [{"relative_path": str(p.relative_to(data)), **file_record(p)} for p in files]
+        if local_data is not None:
+            installed = {str(Path(entry["relative_path"]).relative_to(directory)): entry["sha256"]
+                         for entry in inventory if Path(entry["relative_path"]).is_relative_to(directory)}
+            if imported != installed:
+                raise ValueError('local mapper data differs from the installed snapshot')
         write_json(root / "files.json", inventory)
         write_json(marker, {"created_at": now(), "version": version, "api_version": api, "mapper_directory": directory, "node": node,
+                            "local_data": settings.get("local_data"),
                             "data_dir": str(data), "inventory": file_record(root / "files.json"),
                             "software": software_records(command, prefix)})
 
 
 def prepare(reference_dir, command="ODB-mapper", prefix="", version="v12", node=3193,
-            receipt=None, reference_pin=None):
+            receipt=None, reference_pin=None, local_data=None):
     """Validate the immutable snapshot before pinning it for this build.
 
     Snakemake owns only the per-run receipt, so reruns cannot remove imported
@@ -87,7 +128,7 @@ def prepare(reference_dir, command="ODB-mapper", prefix="", version="v12", node=
             if not marker.is_file():
                 raise ValueError('pinned reference is missing; restore the original reference')
             pin_reference(reference_pin, version, node, sha256(marker))
-    _initialize(root, command, prefix, version, node)
+    _initialize(root, command, prefix, version, node, local_data=local_data)
     reference = file_record(marker)
     data = json.loads(marker.read_text())
     inventory = Path(data['inventory']['path'])
@@ -121,6 +162,7 @@ if __name__ == "__main__":
     parser.add_argument("--prefix", default="")
     parser.add_argument("--version", default="v12")
     parser.add_argument("--node", type=int, default=3193)
+    parser.add_argument("--local-data", help="Import an installed mapper data directory such as /archive/odb12v2 offline")
     parser.add_argument("--receipt")
     parser.add_argument("--reference-pin")
     prepare(**vars(parser.parse_args()))

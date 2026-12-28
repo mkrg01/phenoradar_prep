@@ -59,6 +59,19 @@ A new reference requires access to the OrthoDB download server. For v12.2,
 version v12-2. With a complete local snapshot this avoids a lookup of the
 current release. Keep snapshots from other releases in their own directories.
 
+For an offline build, start with a trusted, unpacked mapper directory named
+`odb12v2`, including `eukaryota` and `og_descriptions_tsv`. Run the following
+once in the workflow's Orthologer environment. This creates a private copy,
+checks its contents against the source, and records a frozen snapshot.
+Confirm the release separately before import. A directory name alone cannot
+establish which release the files came from.
+
+```bash
+python workflow/scripts/prepare_odb_reference.py \
+  --reference-dir resources/orthodb/v12.2_3193 --version v12.2 --node 3193 \
+  --local-data /archive/odb12v2
+```
+
 Mapping jobs and retries share a pinned reference checksum recorded in provenance.
 Preparation validates an existing snapshot before pinning it, and writes only
 a per-run `reference-ready.json` receipt under the mapping work directory.

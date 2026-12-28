@@ -34,6 +34,7 @@ Use the same node and reference release as the OG assignments. For example,
 run the following from the project root.
 
 ```sh
+ODB_DATA=resources/orthodb/v12.2_3193/odbmapper/odb12v2/data/odb12v2
 python workflow/scripts/prepare_phenoradar_annotations.py \
   --odb-descriptions "$ODB_DATA/og_descriptions_tsv/3193.tsv" \
   --orthodb-release v12.2 --download-kegg-names --out annotations
