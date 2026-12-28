@@ -1,5 +1,6 @@
 """Native evidence proves checkpoints; scheduler failures remain separate evidence."""
 import fcntl
+import gzip
 import json
 import os
 import subprocess
@@ -61,3 +62,38 @@ def test_status_uses_scheduler_evidence_after_wrapper_oom(dataset_project, monke
     assert row['jobs']['sample']['state'] == 'failed'
     assert row['jobs']['sample']['scheduler']['state'] == 'OUT_OF_MEMORY'
     assert row['stopped_at'] == 'busco'
+
+
+@pytest.mark.parametrize('status,ids,scores,valid', [
+    ('F', 'g1;g2', '570.375;557.625', True),
+    ('D', 'g1;g2', '570.375;557.625', True),
+    ('S', 'g1', '570.375', True),
+    ('S', 'g1;g2', '570.375;557.625', False),
+    ('F', 'g1;g1', '570.375;557.625', False),
+    ('F', 'g1;g2', '570.375', False),
+    ('D', 'g1', '570.375', False),
+])
+def test_marker_hit_multiplicity(tmp_path, status, ids, scores, valid):
+    from busco_phylogeny import busco_table
+    from mintx_run import markers
+    from dataset_assets import COUNTS
+    cds, table, summary, output = (tmp_path / name for name in
+                                    ('cds.fa', 'hits.tsv', 'summary.tsv', 'table.tsv.gz'))
+    cds.write_text('>g1\nATGAAA\n>g2\nATGCCC\n')
+    table.write_text('marker_id\tfull_status\tfull_hit_ids\tfull_score\n'
+                     f'1284483at3193\t{status}\t{ids}\t{scores}\n')
+    counts = [int(code == status) for code in 'SDFM'] + [1]
+    summary.write_text('set\testimator\tsource_sha256\tlineage\ttranscripts\tS\tD\tF\tM\tn\n'
+                       'full\tmintx-completeness-v4-estimate\tabc\tembryophyta_odb12\t2\t'
+                       + '\t'.join(map(str, counts)) + '\n')
+    ref = dict(sha256='abc', lineage='embryophyta_odb12', markers=1)
+    if not valid:
+        with pytest.raises(ValueError, match='ambiguous'):
+            markers(summary, table, cds, output, ref)
+        return
+    assert markers(summary, table, cds, output, ref) == dict(zip(COUNTS, counts))
+    single, all_markers = busco_table(output, ref['lineage'])
+    assert all_markers == {'1284483at3193'}
+    assert bool(single) == (status == 'S')
+    with gzip.open(output, 'rt') as handle:
+        assert [line.split('\t')[2] for line in handle if not line.startswith('#')] == ids.split(';')

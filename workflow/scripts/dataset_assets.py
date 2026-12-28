@@ -362,9 +362,10 @@ def counts(values):
 
 
 def busco_full(path, lineage, cds):
-    """Read full tables, including duplicated marker rows, without rerunning BUSCO."""
+    """Count each marker once, preserving multiple duplicated or fragmented hits."""
     ids = set(fasta_ids(cds, compressed=str(cds).endswith(".gz")))
     markers, observed_lineage = {}, None
+    hit_ids = set()
     opener = gzip.open if str(path).endswith(".gz") else open
     with opener(path, "rt") as handle:
         for line in handle:
@@ -376,12 +377,16 @@ def busco_full(path, lineage, cds):
             if len(row) < 2 or row[1] not in {"Complete", "Duplicated", "Fragmented", "Missing"}:
                 raise ValueError(f"invalid BUSCO full table: {path}")
             marker, status = row[:2]
-            if marker in markers and (markers[marker] != status or status != "Duplicated"):
+            if marker in markers and (markers[marker] != status or status not in {"Duplicated", "Fragmented"}):
                 raise ValueError(f"conflicting BUSCO marker: {marker}")
             markers[marker] = status
             if status != "Missing":
                 if len(row) < 3 or row[2].rsplit(":", 1)[0] not in ids:
                     raise ValueError(f"BUSCO sequence does not belong to CDS: {row}")
+                hit = (marker, row[2])
+                if hit in hit_ids:
+                    raise ValueError(f"duplicate BUSCO hit: {marker} {row[2]}")
+                hit_ids.add(hit)
     if observed_lineage != lineage:
         raise ValueError(f"BUSCO lineage mismatch: expected {lineage}, found {observed_lineage}: {path}")
     result = {key: sum(v == status for v in markers.values()) for key, status in zip(COUNTS[:-1], ["Complete", "Duplicated", "Fragmented", "Missing"])}

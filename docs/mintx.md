@@ -49,7 +49,9 @@ samples in an analysis.
    MinTx `tx42` becomes `<sample_id>_g42` in the CDS and abundance table.
 3. `mintx completeness` estimates marker recovery on the resulting CDS.
    The score is `(S + D) / n`. The estimator, lineage and digest are recorded.
-   These are MinTx estimates, distinct from BUSCO program scores.
+   These are MinTx estimates, distinct from BUSCO program scores. A marker
+   with several fragment hits counts once as fragmented. Only single-copy
+   complete markers contribute sequences to tree inference.
 4. Only samples at or above `mintx.completeness_threshold` (default 0.5)
    proceed to translation and mapping. Inspect `qc/completeness.tsv`.
    An all-fail build stops before mapping and keeps its sample checkpoints.

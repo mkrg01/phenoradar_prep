@@ -108,7 +108,10 @@ def markers(summary, table, cds, output, ref):
                 continue
             hits = call['full_hit_ids'].split(';')
             scores = call['full_score'].split(';')
-            if len(hits) != len(scores) or len(set(hits)) != len(hits) or (len(hits) > 1) != (code == 'D'):
+            # A fragmented marker can have several partial hits. Retain them
+            # without promoting the marker to a complete duplication.
+            if (len(hits) != len(scores) or len(set(hits)) != len(hits)
+                    or (code == 'S' and len(hits) != 1) or (code == 'D' and len(hits) < 2)):
                 raise ValueError(f'ambiguous MinTx hit list: {key}')
             for tx, score in zip(hits, scores):
                 if tx not in lengths or not 0 <= float(score) < math.inf:
