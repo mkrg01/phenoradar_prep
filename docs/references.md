@@ -37,7 +37,7 @@ selected release. Narrower clades define finer OGs. BUSCO lineage is independent
 | `38820` | Poales |
 | `71240` | Eudicots |
 
-Check the [OrthoDB v12 tree](https://data.orthodb.org/v12/tree), or the tree for
+Check the [OrthoDB v12.2 tree](https://data.orthodb.org/v12-2/tree), or the tree for
 your selected release. A clade change requires a new build and new mappings.
 
 ### Preparing and verifying the reference
@@ -51,11 +51,13 @@ its reference path:
 ```bash
 sbatch --cpus-per-task=1 --mem=40G run_pipeline.sh --configfile results/leaf/pipeline.yaml -- references
 python workflow/scripts/verify_odb_reference.py \
-  --reference resources/orthodb/v12_3193/reference.json
+  --reference resources/orthodb/v12.2_3193/reference.json
 ```
 
-Mapping requires network access and an ODB-mapper supporting the selected
-release; fallback to another release is rejected.
+A new reference requires access to the OrthoDB download server. For v12.2,
+[Orthologer](https://orthologer.ezlab.org/) uses database ID odb12v2 and API
+version v12-2. With a complete local snapshot this avoids a lookup of the
+current release. Keep snapshots from other releases in their own directories.
 
 Mapping jobs and retries share a pinned reference checksum recorded in provenance.
 Preparation validates an existing snapshot before pinning it, and writes only
@@ -84,7 +86,7 @@ environment with `--prefix`:
 ```bash
 python workflow/scripts/map_reference_proteins.py \
   --proteins reference_proteins.fa.gz \
-  --reference resources/orthodb/v12_3193/reference.json \
+  --reference resources/orthodb/v12.2_3193/reference.json \
   --output-dir results/reference_mapping --jobs 8
 ```
 

@@ -77,6 +77,7 @@ def settings(root, config, analysis_config=None, name=None):
     taxonomy_settings(root, cfg.setdefault('taxonomy', {}))
     if set(cfg["odb"]) - {"ncbi_tax_id", "chunk_size", "version"}:
         raise ValueError("unknown build.odb settings")
+    cfg["odb"].setdefault("version", analysis["odb"]["version"])
     analysis["odb"].update(cfg["odb"], incremental=True)
     analysis["phylogeny"]["lineage"] = cfg["busco"]["lineage"]
     analysis["phylogeny"]["trees"] = []

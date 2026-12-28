@@ -39,7 +39,7 @@ rule make_manifests:
 rule check_odb_runtime:
     input:
         code=f"{SCRIPTS}/check_odb_runtime.py",
-        helpers=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/odb_environment.py"]
+        helpers=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/odb_environment.py", f"{SCRIPTS}/odb_settings.py"]
     output: f"{WORK}/{ORTHOGROUP_MAPPING}/runtime.json"
     params: version=ODB_VERSION
     log: f"{LOG}/{ORTHOGROUP_MAPPING}/runtime.log"

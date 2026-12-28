@@ -9,7 +9,7 @@ from pathlib import Path
 
 from common import atomic_writer, file_record, now, sha256, write_json
 from odb_environment import command_path, odb_environment, software_records
-from odb_settings import pin_reference, validate as validate_odb
+from odb_settings import check_release, mapper_version, pin_reference, validate as validate_odb
 from check_odb_runtime import check as check_runtime
 
 
@@ -28,11 +28,12 @@ def _initialize(reference_dir, command="ODB-mapper", prefix="", version="v12", n
             record = json.loads(marker.read_text())
             if record["version"] != version or record["node"] != node:
                 raise ValueError("reference settings changed; use a new reference directory")
+            check_release(version, record.get("api_version", version), record.get("mapper_directory", version))
             if not Path(record["data_dir"]).is_dir():
                 raise ValueError("reference marker exists but its data directory is missing")
             print(f"Keeping existing reference snapshot: {marker}")
             return
-        env = odb_environment(prefix, version)
+        env = odb_environment(prefix, mapper_version(version))
         command = command_path(command, env)
         # Check new downloads without adding run-specific dependencies to a frozen snapshot.
         check_runtime(command=command, prefix=prefix, version=version, work_dir=root)
@@ -44,12 +45,10 @@ def _initialize(reference_dir, command="ODB-mapper", prefix="", version="v12", n
         env["ODBMAPPER_WORK_BASE"] = env["ODBMAPPER_WORK"] = str(root / "odbmapper")
         subprocess.run([command, 'SETUP'], env=env, check=True)
         api = subprocess.check_output([command, "CONFIG", "apiver"], env=env, text=True).strip()
-        if not re.fullmatch(re.escape(version) + r'(?:[.-]\d+)?', api):
-            raise ValueError(f'ODB-mapper selected {api!r}, requested {version}; install a mapper supporting this release')
         project = Path(subprocess.check_output([command, "CONFIG", "project"], env=env, text=True).strip())
         directory = project.parent.name
-        allowed = {version, 'odb' + api[1:].replace('-', 'v').replace('.', 'v')}
-        if directory not in allowed or project != root / "odbmapper" / directory / "pipeline":
+        check_release(version, api, directory)
+        if project != root / "odbmapper" / directory / "pipeline":
             raise ValueError(f"unexpected Orthologer project directory: {project}")
         # 3.9 uses the resolved database ID, e.g. odb13v0. Freeze it before download.
         if directory != version:

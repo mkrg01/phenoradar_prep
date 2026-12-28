@@ -36,7 +36,7 @@ run the following from the project root.
 ```sh
 python workflow/scripts/prepare_phenoradar_annotations.py \
   --odb-descriptions "$ODB_DATA/og_descriptions_tsv/3193.tsv" \
-  --orthodb-release v12 --download-kegg-names --out annotations
+  --orthodb-release v12.2 --download-kegg-names --out annotations
 ```
 
 This writes `orthodb/orthogroups.tsv`, three KEGG name tables and

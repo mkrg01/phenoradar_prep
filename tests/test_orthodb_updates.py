@@ -34,6 +34,7 @@ def configure(root, **odb):
 
 @pytest.mark.parametrize('settings', [
     {'version': 'current'}, {'version': 'latest'}, {'version': None},
+    {'version': 'v12.02'}, {'version': 'v12-2'}, {'version': 'v12.2.1'},
     {'version': 'v12/other'}, {'snapshot': None}, {'snapshot': '2026-10-16'},
     {'force_remap': False}, {'force_remap': True},
 ])
@@ -309,26 +310,42 @@ def test_reference_namespaces_are_distinct():
     assert reference_directory({'ncbi_tax_id': 3193}) == 'resources/orthodb/v12_3193'
     assert reference_directory({'version': 'v11', 'ncbi_tax_id': 3193}) == 'resources/orthodb/v11_3193'
 
-def test_mapper_392_release_directory_and_pin(tmp_path, fake_odb, monkeypatch):
-    """3.9.2 resolves v13 to v13-0 and uses odb13v0 as its work directory."""
+
+@pytest.mark.parametrize('release,api,db', [('v13', 'v13-0', 'odb13v0'), ('v12.2', 'v12-2', 'odb12v2')])
+def test_mapper_392_release_directory_and_pin(tmp_path, fake_odb, monkeypatch, release, api, db):
     from prepare_odb_reference import prepare
     from run_odb_chunk import run
     mapper = Path(fake_odb)
+    allowed = (release, db) if '.' not in release else (db,)
     mapper.write_text(mapper.read_text().replace(
         "root = Path(os.environ['ODBMAPPER_WORK']) / version",
-        "assert version in ('v13', 'odb13v0')\n"
-        "version = 'v13-0'\n"
-        "root = Path(os.environ['ODBMAPPER_WORK_BASE']) / 'odb13v0'"))
+        f"assert version in {allowed!r}\n"
+        f"version = {api!r}\n"
+        f"root = Path(os.environ['ODBMAPPER_WORK_BASE']) / {db!r}"))
     monkeypatch.setenv("ODBMAPPER_WORK_BASE", "/unused")
     ref = tmp_path / "snapshot"
-    prepare(ref, command=str(mapper), version="v13")
+    prepare(ref, command=str(mapper), version=release)
     marker = ref / "reference.json"
     data = json.loads(marker.read_text())
-    assert data["mapper_directory"] == "odb13v0" and data["api_version"] == "v13-0"
+    assert data["mapper_directory"] == db and data["api_version"] == api
     protein = tmp_path / "Plant_A_protein.fa"
     protein.write_text(">Plant_A_g1\nMK\n")
     manifest = tmp_path / "manifest"
     manifest.write_text(str(protein) + "\n")
     run(manifest, marker, tmp_path / "mapped", tmp_path / "work", "chunk_000",
-        command=str(mapper), version="v13", jobs=1, batch_size=1)
+        command=str(mapper), version=release, jobs=1, batch_size=1)
     assert (tmp_path / "mapped/chunk_000.og.annotations").is_file()
+
+
+def test_point_release_is_locked_and_separate(tmp_path, fake_odb, monkeypatch):
+    from odb_settings import check_release, matches
+    odb = dict(version='v12.2', ncbi_tax_id=3193)
+    assert reference_directory(odb) == 'resources/orthodb/v12.2_3193'
+    assert not matches(dict(version='v12', node=3193), odb)
+    assert not matches(dict(version='v12.1', node=3193), odb)
+    with pytest.raises(ValueError, match='mapper database ID'):
+        check_release('v12.2', 'v12-2', 'odb12v1')
+    monkeypatch.setenv('FAKE_ODB_API_VERSION', 'v12-1')
+    with pytest.raises(ValueError, match='requested v12.2'):
+        prepare_reference(tmp_path / 'ref', command=str(fake_odb), version='v12.2')
+    assert not (tmp_path / 'ref/reference.json').exists()

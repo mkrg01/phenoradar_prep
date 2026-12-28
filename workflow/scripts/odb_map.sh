@@ -24,6 +24,10 @@ fi
 if [[ -L $ODBMAPPER_WORK/$directory/data ]]; then
     [[ $(readlink -f "$ODBMAPPER_WORK/$directory/data") == "$data" ]]
 else
+    # SETUP in 3.9 also creates an empty directory named after the database.
+    if [[ -d "$ODBMAPPER_WORK/$directory/data/$directory" ]]; then
+        rmdir "$ODBMAPPER_WORK/$directory/data/$directory"
+    fi
     rmdir "$ODBMAPPER_WORK/$directory/data/tarfiles"
     rmdir "$ODBMAPPER_WORK/$directory/data"
     ln -s "$data" "$ODBMAPPER_WORK/$directory/data"
@@ -34,7 +38,7 @@ api_version=$("$command" CONFIG apiver)
 if [[ "$directory" == "$version" ]]; then
     [[ "$api_version" == "$version" || "$api_version" == "$version".* || "$api_version" == "$version"-* ]]
 else
-    [[ "$api_version" == "$version-${directory##*v}" ]]
+    [[ "${api_version/./-}" == "${version%%.*}-${directory##*v}" ]]
 fi
 config="$project/orthologer_conf.sh"
 # Rewrite once. Values derived from paths must remain literal shell strings.

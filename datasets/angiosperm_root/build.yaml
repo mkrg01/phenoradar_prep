@@ -21,6 +21,7 @@ translation:
 busco:
   lineage: embryophyta_odb12
 odb:
+  version: v12.2
   chunk_size: 50
   ncbi_tax_id: 3193
 mintx:

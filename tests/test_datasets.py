@@ -39,6 +39,7 @@ def dataset_project(tmp_path, tiny_inputs, monkeypatch):
     # Tests start without any external database.
     build_config = root / "config/build.yaml"
     cfg = yaml.safe_load(build_config.read_text())
+    cfg['odb']['version'] = 'v12'  # The shared synthetic mapper and snapshots use v12.
     cfg['slurm'] = cfg.pop('execution')
     cfg['storage']['temporary_directory'] = 'workspace'
     cfg['mintx']['completeness_threshold'] = 0  # Keep low-quality fixtures for downstream selection tests.

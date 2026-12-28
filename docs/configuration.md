@@ -48,7 +48,7 @@ processed with that reference are reused; the others are mapped automatically.
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
-| `odb.version` | `v12` | Fixed release supported by the installed ODB-mapper |
+| `odb.version` | `v12.2` | Fixed release supported by the installed ODB-mapper |
 | `odb.ncbi_tax_id` | `3193` | [Mapping clade](references.md#choosing-an-orthodb-mapping-clade); `3193` is Embryophyta |
 | `odb.chunk_size` | `50` | Maximum samples per mapping chunk |
 
@@ -59,8 +59,9 @@ See [OrthoDB update examples](datasets.md#update-orthodb-for-all-samples).
 The MinTx index is prepared before sample jobs. Set `busco.directory` to
 an unpacked lineage for offline setup. Pin `busco.source_sha256` to require a
 specific dataset digest. Changing `odb.version` does not change this lineage.
-Orthologer 3.9.2 accepts a major release such as `v13` when that mapper
-reference and clade are available. The default remains `v12`.
+The supplied builds pin OrthoDB v12.2. Orthologer 3.9.2 can also resolve a
+major release such as v13 when that mapper reference and clade are available.
+A major release and a point release have separate caches.
 
 ### Shared taxonomy database
 

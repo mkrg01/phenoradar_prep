@@ -247,13 +247,13 @@ recorded OrthoDB version is checked automatically:
 | No mapping yet | Run mapping and OG expression |
 
 Compatible assembly, marker assessment, quantification, and translated proteins are reused.
-Example for OrthoDB v12:
+Example for OrthoDB v12.2:
 
 ```yaml
 reuse_from: results/previous_build/database
 rebuild_samples: []
 odb:
-  version: v12
+  version: v12.2
   ncbi_tax_id: 3193
   chunk_size: 50
 ```

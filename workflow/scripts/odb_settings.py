@@ -6,11 +6,30 @@ from pathlib import Path
 
 from common import write_json
 
+RELEASE = re.compile(r'v[1-9][0-9]*(?:\.(?:0|[1-9][0-9]*))?')
+
 
 def validate(odb):
     version = odb.get('version', 'v12')
-    if not isinstance(version, str) or not re.fullmatch(r'v[1-9][0-9]*', version):
-        raise ValueError('odb.version must be a fixed release such as v12')
+    if not isinstance(version, str) or not RELEASE.fullmatch(version):
+        raise ValueError('odb.version must be a fixed release such as v12.2 or v12')
+
+
+def mapper_version(version):
+    """A database ID bypasses Orthologer's API lookup and fallback to current."""
+    validate({'version': version})
+    return 'odb' + version[1:].replace('.', 'v') if '.' in version else version
+
+
+def check_release(version, api, directory):
+    """Keep v12.2 (config), v12-2 (API) and odb12v2 (mapper) in agreement."""
+    requested = mapper_version(version)
+    resolved = api.replace('-', '.') if isinstance(api, str) else ''
+    if (not RELEASE.fullmatch(resolved)
+            or not (resolved == version or resolved.startswith(version + '.'))):
+        raise ValueError(f'ODB-mapper selected {api!r}, requested {version}; install a mapper supporting this release')
+    if directory not in (requested, mapper_version(resolved)):
+        raise ValueError('mapper database ID does not match the requested release')
 
 
 def identity(odb):

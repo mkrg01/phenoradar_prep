@@ -17,7 +17,7 @@ from common import atomic_writer, file_record, now, sha256, write_json
 from odb_environment import command_path, odb_environment, software_records
 from cleanup_work import cleanup
 from product_storage import decoded_sha256, stage_product, product_record
-from odb_settings import pin_reference
+from odb_settings import check_release, pin_reference
 
 
 def stage_reference_data(source, destination):
@@ -151,8 +151,7 @@ def run(manifest, reference, output_dir, work_dir, label, command="ODB-mapper", 
     if not proteins or any(not p for p in proteins) or len(set(proteins)) != len(proteins):
         raise ValueError("manifest must contain unique, nonempty FASTA paths")
     directory = ref.get('mapper_directory', version)
-    if directory != version and not re.fullmatch(r'odb' + version[1:] + r'v[0-9]+', directory):
-        raise ValueError("mapper database ID does not match the requested release")
+    check_release(version, ref.get("api_version", version), directory)
     env = odb_environment(prefix, directory)
     command = command_path(command, env)
     # Upstream ODB shell code does not support whitespace/shell metacharacters in paths.

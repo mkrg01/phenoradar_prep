@@ -29,6 +29,7 @@ def workflow_project(tmp_path):
     (tmp_path / "workflow").mkdir()
     config = yaml.safe_load((ROOT / "workflow/pipeline_defaults.yaml").read_text())
     # Keep tests independent of the user's active analysis selection.
+    config["odb"]["version"] = "v12"  # Shared frozen_reference fixture.
     config["trait"] = "C4"
     config["phylogeny"]["trees"] = []
     for section in ["contrast_pairs", "dating", "taxonomy_check"]:

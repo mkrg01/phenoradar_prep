@@ -10,14 +10,13 @@ import tempfile
 
 from common import file_record, now, write_json
 from odb_environment import command_path, odb_environment
+from odb_settings import mapper_version
 
 PROTEIN = ">query\nMKWVTFISLLFLFSSAYSRGVFRRDTHKSEIAHRFKDLGE\n"
 
 
 def check(command="ODB-mapper", prefix="", version="v12", work_dir=None):
-    if not isinstance(version, str) or not re.fullmatch(r"v[1-9][0-9]*", version):
-        raise ValueError("Orthologer runtime check requires a fixed OrthoDB release such as v12")
-    env = odb_environment(prefix, version)
+    env = odb_environment(prefix, mapper_version(version))
     command = Path(command_path(command, env))
     candidates = [Path(prefix)] if prefix else [command.parent.parent, command.resolve().parent.parent]
     installation = next((p for p in candidates if (p / "orthologer/bin/check_fasta.py").is_file()), None)
@@ -41,7 +40,7 @@ def check(command="ODB-mapper", prefix="", version="v12", work_dir=None):
         # Keep the probe offline; actual reference setup/mapping use their own env.
         api = work / "api" / version
         api.mkdir(parents=True)
-        (api / "orthodb_release_id").write_text(json.dumps(version + ".0") + "\n")
+        (api / "orthodb_release_id").write_text(json.dumps(version if "." in version else version + ".0") + "\n")
         env["ODBAPI_URL_BASE"] = (work / "api").as_uri()
         fasta = work / "input.faa"
         fasta.write_text(PROTEIN)
