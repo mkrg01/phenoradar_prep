@@ -13,6 +13,15 @@ database is `resources/taxonomy/ete/dataset/taxa.sqlite`. The
 selected database is linked as `<build>/taxonomy.sqlite` and recorded in
 `taxonomy_selection.json`.
 
+For a snapshot outside the checkout, make the link target visible at the same
+absolute path inside the container. For example, before submitting jobs with
+Apptainer, bind the snapshot directory read-only:
+
+```bash
+ref=/archive/taxonomy/2026-11-20
+export APPTAINER_BINDPATH="${APPTAINER_BINDPATH:+$APPTAINER_BINDPATH,}$ref:$ref:ro"
+```
+
 The default analysis database is `resources/taxonomy/taxa.sqlite`, prepared from
 NCBI taxonomy when absent. Check each run's provenance for its actual snapshot.
 Existing databases are reused without automatic updates.
