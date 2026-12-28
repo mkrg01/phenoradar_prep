@@ -36,7 +36,9 @@ def complete(path):
         if not mapping.is_file(): raise ValueError(f'build mapping incomplete: missing {mapping}')
         tables = load_tables(mapping)
         samples = read_tsv(results / 'metadata/samples.tsv')
-        names = {i['species'] for i in manifest['items']}
+        input_receipt = json.loads((path / 'input_receipt.json').read_text())
+        names = set(input_receipt['species'])
+        screened = {}
         if len(samples) != len(names) or {r['species'] for r in samples} != names or set(tables['tables']) != names:
             raise ValueError('build mapping does not cover the complete metadata species set')
         odb = manifest['analysis']['odb']
@@ -60,6 +62,9 @@ def complete(path):
         for item in manifest['items']:
             species = item['species']; run = item['row']['run']
             product = item_products(manifest, item)
+            if species not in names:
+                screened[species] = {'row': item['row'], 'products': product}
+                continue
             odb_species = species.replace('-', '_')
             protein = existing_product(results / 'proteins' / f'{odb_species}_protein.fa')
             provenance = protein_provenance(protein)
@@ -102,7 +107,7 @@ def complete(path):
         files.extend(record(path / n) for n in ('build.json','pipeline.yaml','checksums.json','metadata.tsv'))
         for p in products.values(): files.extend([p['protein'], p['translation']])
         completed_at = now()
-        data = {'schema_version':5, 'kind':'completed_build', 'build_id':manifest['name'], 'created_at':completed_at,
+        data = {'schema_version':6, 'kind':'completed_build', 'build_id':manifest['name'], 'created_at':completed_at,
                 'dataset_name':manifest.get('dataset_name', manifest['name']),
                 'name_mode':manifest.get('name_mode', 'fixed'),
                 'prepared_at':manifest.get('prepared_at', manifest['created_at']), 'completed_at':completed_at,
@@ -111,7 +116,9 @@ def complete(path):
                 'translation':manifest['analysis']['translation'], 'lineage':manifest['analysis']['phylogeny']['lineage'],
                 'odb':odb_record,
                 'mapping':record(mapping), 'products':products, 'files':files,
-                'excluded_runs':manifest.get('excluded', []), 'tpm':{'multimap':'error'}}
+                'excluded_runs':input_receipt.get('excluded', []), 'screened':screened,
+                'completeness_threshold':manifest['config']['mintx']['completeness_threshold'],
+                'tpm':{'multimap':'error', 'representative':'group'}}
         completed = publish_pointer(path, publish_products(path, data))
         publish_latest(path, load_complete(completed, verify_files=False))
         if not manifest['config'].get('storage', {}).get('keep_intermediates', False):

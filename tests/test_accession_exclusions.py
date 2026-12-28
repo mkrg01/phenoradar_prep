@@ -10,7 +10,7 @@ import yaml
 from accession_exclusions import read_exclusions
 from common import read_tsv, write_json, write_tsv
 from dataset import load, materialize, plan, prepare, status, submit, worker
-from test_datasets import dataset_project, fake_genegalleon, imported, new_dataset
+from test_datasets import dataset_project, fake_mintx, imported, new_dataset
 
 
 @pytest.mark.parametrize('content,message', [
@@ -98,15 +98,15 @@ def test_all_excluded_can_be_planned_but_cannot_start_empty_build(dataset_projec
 
 
 def test_excluded_species_never_receive_array_indices(dataset_project):
-    root = dataset_project; fake_genegalleon(root)
+    root = dataset_project; fake_mintx(root)
     (root/'config/excluded_accessions.tsv').write_text('accession\treason\nA1\tdownload_failed\n')
     build = prepare(root,'two_species',root/'config/build.yaml')
     commands = submit(build,until='quant',dry_run=True)
     assert len(commands) == 1 and '--array=1-2' in commands[0]
     for index in (1,2): worker(build, index)
     events = [e['species'] for e in native_events(build)]
-    assert events == ['Beta_sp-X','Gamma_plant']
-    assert not (build/'work/genegalleon/Alpha_plant_A1/input/amalgkit_metadata/Alpha_plant_metadata.tsv').exists()
+    assert events == ['Beta_sp-X_B1','Gamma_plant_G1']
+    assert not (build/'work/mintx/Alpha_plant_A1').exists()
     assert status(build)[-1]['assembly'] == 'excluded'
 
 
@@ -115,14 +115,14 @@ def test_download_failure_is_retried_without_rerunning_completed_species(dataset
     build = new_dataset(root,('New plant','Other plant'))
     submit(build,until='quant',dry_run=True)
     worker(build, 2)
-    raw = build/'work/genegalleon/New_plant_SRR1/downloads/SRR1.partial'; raw.write_text('retained resumable download')
-    monkeypatch.setenv('FAKE_GG_FAIL_DOWNLOAD','1')
+    raw = build/'work/mintx/New_plant_SRR1/user_file'; raw.write_text('retained resumable download')
+    monkeypatch.setenv('FAKE_MINTX_FAIL_ASSEMBLY','1')
     with pytest.raises(subprocess.CalledProcessError): worker(build, 1)
     receipt = json.loads((build/'jobs/status/New_plant_SRR1.sample.json').read_text())
     assert receipt['state'] == 'failed' and receipt['run'] == 'SRR1' and receipt['stage'] == 'assembly'
     assert [r['assembly'] for r in status(build)] == ['pending','reuse']
     assert '--array=1' in submit(build,until='quant',dry_run=True)[0]
-    monkeypatch.delenv('FAKE_GG_FAIL_DOWNLOAD')
+    monkeypatch.delenv('FAKE_MINTX_FAIL_ASSEMBLY')
     worker(build, 1)
     assert raw.read_text() == 'retained resumable download'
     assert [r['assembly'] for r in status(build)] == ['reuse','reuse']
@@ -132,7 +132,7 @@ def test_download_failure_is_retried_without_rerunning_completed_species(dataset
 def test_interrupted_worker_running_receipt_does_not_block_retry(dataset_project):
     build = new_dataset(dataset_project)
     submit(build,until='quant',dry_run=True)
-    partial = build/'work/genegalleon/New_plant_SRR1/output/transcriptome_assembly/longest_cds/New_plant_longestCDS.fa.gz'
+    partial = build/'work/mintx/New_plant_SRR1/scratch/interrupted/cds.fa.gz'
     partial.parent.mkdir(parents=True); partial.write_bytes(b'incomplete output before timeout')
     write_json(build/'jobs/status/New_plant_SRR1.sample.json', {'state':'running','run':'SRR1'})
     assert status(build)[0]['assembly'] == 'pending'

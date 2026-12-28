@@ -58,12 +58,12 @@ def configuration(root, path, *, require_selection=True):
         if selection is None and not require_selection:
             return dict(_path=path, taxonomy_screen=taxonomy_screen_settings(build.get('taxonomy_screen', {})))
         if (not isinstance(selection, dict) or not SELECTION_KEYS <= selection.keys()
-                or selection.keys() - SELECTION_KEYS - {'overrides', 'busco_threshold', 'taxonomy_database'}):
+                or selection.keys() - SELECTION_KEYS - {'overrides', 'completeness_threshold', 'taxonomy_database'}):
             raise ValueError('build.yaml metadata_selection requires the documented metadata settings')
         cfg = dict(selection, schema_version=1, name=build.get('name'), build_config=str(path),
                    previous_metadata=build.get('metadata'), excluded_accessions=build.get('excluded_accessions'))
     if (not isinstance(cfg, dict) or not CONFIG_KEYS <= set(cfg)
-            or set(cfg) - CONFIG_KEYS - {'overrides', 'busco_threshold', 'taxonomy_database'} or cfg['schema_version'] != 1):
+            or set(cfg) - CONFIG_KEYS - {'overrides', 'completeness_threshold', 'taxonomy_database'} or cfg['schema_version'] != 1):
         raise ValueError('metadata selection requires the documented settings')
     for key in CONFIG_KEYS - {'schema_version'}:
         if not isinstance(cfg[key], str) or not cfg[key].strip():
@@ -78,10 +78,10 @@ def configuration(root, path, *, require_selection=True):
         raise ValueError('taxonomy_database must be null or a SQLite path')
     # New samples below this threshold become run exclusions during QC recording.
     # Existing adoption records remain authoritative during later selection.
-    cfg.setdefault('busco_threshold', 0.5)
-    threshold = cfg['busco_threshold']
+    cfg.setdefault('completeness_threshold', document.get('mintx', {}).get('completeness_threshold', 0.5))
+    threshold = cfg['completeness_threshold']
     if type(threshold) not in (int, float) or not 0 <= threshold <= 1:
-        raise ValueError('busco_threshold must be between zero and one')
+        raise ValueError('completeness_threshold must be between zero and one')
     if legacy:
         build = read_yaml(path_at(root, cfg['build_config']))
     cfg['taxonomy_screen'] = taxonomy_screen_settings(build.get('taxonomy_screen', {}))
@@ -289,14 +289,11 @@ def selection_inputs(root, cfg):
     return inputs
 
 
-def matching_container(root, cfg, build):
-    requested = yaml.safe_load(path_at(root, cfg['build_config']).read_text())['genegalleon']
-    used = build.get('config', {}).get('genegalleon', {})
+def matching_software(root, cfg, build):
+    requested = yaml.safe_load(path_at(root, cfg['build_config']).read_text())['mintx']
     lock = build.get('software_lock') or {}
-    images = lock.get('container', {}).get('files', [])
-    if (any(used.get(k) != requested.get(k) for k in ('image_uri', 'version', 'revision'))
-            or not images or any(not e.get('sha256') or not e.get('bytes') for e in images)):
-        raise ValueError('build has no matching pinned-container receipt; use seed for historical metadata')
+    if lock.get('engine') != 'mintx' or lock.get('version') != requested['version'] or not lock.get('files'):
+        raise ValueError('build has no matching MinTx version receipt')
     return lock
 
 
@@ -321,10 +318,10 @@ def initialize(root, cfg, database, source_metadata, exclusions, replace=False):
     verify(inventory[str(metadata_path)])
     provenance_path = Path(data['bundle_root']) / 'provenance/build.json'
     if str(provenance_path) not in inventory:
-        raise ValueError('completed database lacks pinned-container build provenance; use seed for historical metadata')
+        raise ValueError('completed database lacks MinTx build provenance; use seed for historical metadata')
     verify(inventory[str(provenance_path)])
     build = json.loads(provenance_path.read_text())
-    lock = matching_container(root, cfg, build)
+    lock = matching_software(root, cfg, build)
     fields, metadata = table(metadata_path, ['scientific_name', 'taxid', 'run', 'bioproject'])
     unique_by(metadata, 'taxid')
     products = {p['row']['run']: p for p in data['products'].values()}
@@ -343,8 +340,8 @@ def initialize(root, cfg, database, source_metadata, exclusions, replace=False):
         total = qc['busco_cds_total']
         if row['run'] in historical:
             continue
-        if complete / total < cfg['busco_threshold']:
-            decisions.append(busco_exclusion(row, cfg['busco_threshold'], data['build_id']))
+        if complete / total < cfg['completeness_threshold']:
+            decisions.append(busco_exclusion(row, cfg['completeness_threshold'], data['build_id']))
             excluded_runs.append(row['run'])
             continue
         accepted.append({**{k: row[k] for k in ACCEPTED_FIELDS[:4]},
@@ -364,7 +361,7 @@ def initialize(root, cfg, database, source_metadata, exclusions, replace=False):
                    'source_metadata': file_record(path_at(root, source_metadata)),
                    'original_exclusions': original_exclusions,
                    'selection_config': file_record(cfg['_path']),
-                   'busco_threshold': cfg['busco_threshold'],
+                   'completeness_threshold': cfg['completeness_threshold'],
                    'excluded_runs': excluded_runs,
                    'metadata': file_record(outputs[0]), 'accepted_samples': file_record(outputs[1]),
                    'excluded_accessions': file_record(outputs[2]), 'samples': len(selected),
@@ -709,59 +706,25 @@ def accept_candidate(root, cfg, candidate, allow_review=False):
     return {'samples': len(rows), 'retained_success_evidence': len(evidence)}
 
 
-def container(root, cfg):
-    from container_runtime import resolve_runtime
-    from dataset_software import fetch_image, inspect_image, validate
-    build = yaml.safe_load(path_at(root, cfg['build_config']).read_text())
-    settings = dict(build['genegalleon'])
-    validate(settings)
-    settings['cache_dir'] = str(path_at(root, settings.get('cache_dir', 'resources/software/genegalleon')))
-    runtime = resolve_runtime()
-    if settings.get('image'):
-        image = path_at(root, settings['image'])
-        labels = inspect_image(runtime, image)
-    else:
-        image, receipt = fetch_image(settings)
-        labels = receipt['labels']
-    identity = {'image': file_record(image), 'image_uri': settings['image_uri'], 'labels': labels}
-    return runtime, Path(image), identity
-
-
 def execute(runtime, image, root, arguments, binds=(), capture=False, log_path=None):
-    paths = sorted({str(Path(root).resolve()), *(str(Path(p).resolve()) for p in binds)})
-    command = [runtime, 'exec', '--cleanenv', '--env', 'PYTHONUNBUFFERED=1']
-    for path in paths:
-        if ':' in path or ',' in path:
-            raise ValueError(f'container bind path contains unsupported separators: {path}')
-        command += ['--bind', path + ':' + path]
-    command += ['--pwd', str(Path(root).resolve()), str(image), *arguments]
+    command = [sys.executable if arguments[0] == 'python' else runtime, *arguments[1:]]
     if capture:
-        return subprocess.check_output(command, text=True)
+        return subprocess.check_output(command, cwd=root, text=True)
     if log_path:
         with Path(log_path).open('w') as log:
-            subprocess.run(command, check=True, stdout=log, stderr=subprocess.STDOUT)
+            subprocess.run(command, cwd=root, check=True, stdout=log, stderr=subprocess.STDOUT)
     else:
-        subprocess.run(command, check=True)
+        subprocess.run(command, cwd=root, check=True)
     return command
 
 
-INSPECT_AMALGKIT = '''import importlib.metadata, json
-from pathlib import Path
-revision = None
-p = Path('/opt/pg/logs/source_revisions.tsv')
-if p.exists():
-    for line in p.read_text().splitlines():
-        fields = line.split('\\t')
-        if fields[0] == 'amalgkit' and len(fields) == 2: revision = fields[1]
-print(json.dumps({'version': importlib.metadata.version('amalgkit'), 'revision': revision}))
-'''
-
-
 def software_identity(root, cfg):
-    runtime, image, identity = container(root, cfg)
-    identity['amalgkit'] = json.loads(execute(runtime, image, root,
-                                             ['python', '-c', INSPECT_AMALGKIT], capture=True))
-    return runtime, image, identity
+    from importlib.metadata import version
+    import shutil
+    command = shutil.which('amalgkit')
+    if not command:
+        raise ValueError('metadata preparation requires amalgkit in the active environment')
+    return command, None, {'executable': file_record(command), 'amalgkit': {'version': version('amalgkit')}}
 
 
 def export_rules(root, cfg, replace=False):
@@ -774,7 +737,7 @@ print(importlib.resources.files('amalgkit.select_rule_sets').joinpath(sys.argv[1
 '''
     text = execute(runtime, image, root, ['python', '-c', code, cfg['rule_set']], capture=True)
     if 'rule_id\t' not in text.splitlines()[0]:
-        raise ValueError('container did not provide a select_rules.tsv rule set')
+        raise ValueError('amalgkit did not provide a select_rules.tsv rule set')
     rules.parent.mkdir(parents=True, exist_ok=True)
     rules.write_text(text)
     return {'rules': str(rules), 'software': identity}
@@ -795,7 +758,7 @@ def metadata_stage(root, cfg, action, work, source=None):
               'build_config': file_record(path_at(root, cfg['build_config']))}
     runtime, image, identity = software_identity(root, cfg)
     if any(file_record(entry['path']) != entry for entry in inputs.values()):
-        raise ValueError('metadata configuration changed while resolving the container')
+        raise ValueError('metadata configuration changed while resolving amalgkit')
     target.mkdir(parents=True)
     if action == 'fetch':
         arguments = ['amalgkit', 'metadata', '--out_dir', str(target), '--search_string', cfg['search_string']]
@@ -1146,7 +1109,7 @@ def main():
             p.add_argument('--exclusions', required=True)
             p.add_argument('--replace', action='store_true')
         elif name == 'rules':
-            p.add_argument('--replace', action='store_true', help='Replace the active rules with the pinned container rule set')
+            p.add_argument('--replace', action='store_true', help='Replace the active rules with the installed amalgkit rule set')
         elif name in ('fetch', 'curate'):
             p.add_argument('--work', required=True)
             if name == 'curate': p.add_argument('--metadata')

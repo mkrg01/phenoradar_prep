@@ -162,51 +162,6 @@ def test_kofam_publication_failure_keeps_scratch(kofam_job, monkeypatch):
     assert not (base / 'cleanup.json').exists()
 
 
-@pytest.mark.parametrize('keep', [False, True])
-def test_genegalleon_keeps_reads_until_verified_quant(dataset_project, monkeypatch, keep):
-    config = dataset_project / 'config/build.yaml'
-    cfg = yaml.safe_load(config.read_text())
-    cfg['storage'] = {'keep_intermediates': keep}
-    config.write_text(yaml.safe_dump(cfg))
-    build = new_dataset(dataset_project)
-    submit(build, until='quant', dry_run=True)
-    assert load(build)['analysis']['storage']['keep_intermediates'] is keep
-    work = build / 'work/genegalleon/New_plant_SRR1'
-    out = work / 'output/transcriptome_assembly'
-    fastq = out / 'amalgkit_getfastq/New_plant/SRR1/SRR1.amalgkit.fastq.gz'
-    fastq.parent.mkdir(parents=True)
-    download_log = fastq.parent / 'download.log'
-    download_log.write_text('download QC')
-    # A linked original is never altered, even when the staged name is retired.
-    original = dataset_project / 'original.fastq.gz'
-    original.write_bytes(b'read data')
-    os.link(original, fastq)
-    temporary = out / 'tmp/1_New_plant/large_intermediate'
-    runtime = work / f'.genegalleon-runtime-{os.getuid()}'
-    temporary.parent.mkdir(parents=True)
-    temporary.write_bytes(b'assembly scratch')
-    monkeypatch.setenv('FAKE_GG_INCOMPLETE_MERGE', '1')
-    with pytest.raises(subprocess.CalledProcessError):
-        worker(build, 1)
-    assert fastq.exists()
-    assert temporary.exists() is keep
-    assert runtime.exists() is keep
-    assert status(build)[0]['assembly'] == 'reuse'
-    assert status(build)[0]['busco'] == 'reuse'
-    monkeypatch.delenv('FAKE_GG_INCOMPLETE_MERGE')
-    worker(build, 1)
-    assert temporary.exists() is keep
-    assert runtime.exists() is keep
-    assert fastq.exists() is keep
-    assert original.read_bytes() == b'read data'
-    assert download_log.read_text() == 'download QC'
-    before = native_events(build)
-    worker(build, 1)
-    assert native_events(build) == before
-    assert status(build)[0]['quant'] == 'reuse'
-    assert (materialize(build) / 'cds/New_plant_SRR1_longestCDS.fa.gz').is_file()
-
-
 def test_cleanup_does_not_follow_symlinks_or_count_external_hardlinks(tmp_path):
     root, external = tmp_path / 'owned', tmp_path / 'external'
     root.mkdir(); external.mkdir()
@@ -310,22 +265,3 @@ def test_partial_cleanup_can_be_retried_after_identity_was_removed(odb_job, monk
     report = inspect_job('odb', base, args['output_dir'], apply=True)
     assert report['cleanup']['state'] == 'complete'
     assert not Path(report['work']).exists()
-
-
-def test_genegalleon_scan_refuses_linked_parent_without_failing_results(tmp_path):
-    from dataset import cleanup_genegalleon
-    build = tmp_path / 'build'
-    out = build / 'work/genegalleon/Plant_R1/output/transcriptome_assembly'
-    out.mkdir(parents=True)
-    external = tmp_path / 'private/Plant'
-    external.mkdir(parents=True)
-    reads = external / 'original.fastq'
-    reads.write_bytes(b'private reads')
-    (out / 'amalgkit_getfastq').symlink_to(external.parent, target_is_directory=True)
-    with pytest.warns(RuntimeWarning, match='incomplete'):
-        cleanup_genegalleon(build, {'config': {}, 'analysis': {'output_root': 'test'}},
-                           {'species': 'Plant_R1', 'row': {'species_id': 'Plant'}},
-                           'quant', {'reference': True, 'quant': True})
-    assert reads.read_bytes() == b'private reads'
-    report = json.loads((build / 'jobs/cleanup/Plant_R1.quant.json').read_text())
-    assert report['state'] == 'pending'

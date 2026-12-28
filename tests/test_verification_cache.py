@@ -288,7 +288,7 @@ def test_document_corruption_falls_back_to_source(tmp_path, kind):
                   [{'scientific_name': 'Alpha plant', 'run': 'A1', 'taxid': '42', 'future': ''}])
         read = lambda: identities(source, source=record(source))
     else:
-        data = {'kind': 'completed_build', 'schema_version': 5, 'products': {}}
+        data = {'kind': 'completed_build', 'schema_version': 6, 'products': {}}
         data['sha256'] = digest(data)
         write_json(source, data)
         read = lambda: manifest_data(source, consume=True, validate=True)

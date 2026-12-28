@@ -137,7 +137,10 @@ def prepare(root, cpus=1, memory_mb=16000, cache_dir=None):
     # Match Snakemake 9.8's URL-keyed cache, including tag-based references.
     cache = Path(cache_dir).resolve() if cache_dir else root / '.snakemake/singularity'
     image = cache / (hashlib.md5(uri.encode()).hexdigest() + '.simg')
-    pull_image(runtime, uri, image, cpus=cpus, memory_mb=memory_mb)
+    if Path(uri).is_absolute():
+        image = Path(uri)
+    else:
+        pull_image(runtime, uri, image, cpus=cpus, memory_mb=memory_mb)
     subprocess.run([runtime, 'exec', '--cleanenv', str(image), 'conda', 'info', '--json'],
                    stdout=subprocess.DEVNULL, check=True)
     return image

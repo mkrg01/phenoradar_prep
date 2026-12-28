@@ -44,7 +44,7 @@ runs enabled postprocessing.
 
 ## Inputs
 
-CDS and BUSCO full tables are staged from the completed database. Full tables
+MinTx marker calls are stored in BUSCO table format alongside their CDS. Full tables
 must contain `Busco id`, `Status`, `Sequence`, `Score`, and `Length`, a lineage
 header, and the same complete marker-ID set. Counts-only summaries and genome-mode
 tables are unsupported.

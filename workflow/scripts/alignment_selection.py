@@ -153,9 +153,9 @@ def finish(inputs, outdir, reports, cache=None, trimal_mode=None):
     candidates = {r['orthogroup'] for r in rows}
     outdir.mkdir(parents=True, exist_ok=True)
     for path in outdir.glob('*.faa*'):
-        if not path.name.endswith(('.faa', '.faa.gz')):
+        if not path.name.endswith(('.faa', '.faa.gz', '.faa.zst')):
             continue
-        og = path.name.removesuffix('.gz').removesuffix('.faa')
+        og = path.name.removesuffix('.zst').removesuffix('.gz').removesuffix('.faa')
         if og not in candidates or (og in groups and path.name not in expected_names):
             path.unlink()  # Preserve the existing policy for obsolete OGs.
         elif path.name not in expected_names:
@@ -167,9 +167,9 @@ def finish(inputs, outdir, reports, cache=None, trimal_mode=None):
                 cached_report.unlink(missing_ok=True)
             move_alignment(path, cache / path.name)
     for path in cache.glob('*.faa*'):
-        if path.name.endswith(('.faa', '.faa.gz')) and path.name.removesuffix('.gz').removesuffix('.faa') not in candidates:
+        if path.name.endswith(('.faa', '.faa.gz', '.faa.zst')) and path.name.removesuffix('.zst').removesuffix('.gz').removesuffix('.faa') not in candidates:
             path.unlink()
-            og = path.name.removesuffix('.gz').removesuffix('.faa')
+            og = path.name.removesuffix('.zst').removesuffix('.gz').removesuffix('.faa')
             (cache / f'{og}.json').unlink(missing_ok=True)
     with occupancy.open() as source, atomic_writer(outdir / 'occupancy.tsv') as target:
         shutil.copyfileobj(source, target)

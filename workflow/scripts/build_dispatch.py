@@ -53,8 +53,8 @@ def apply_runtime(path, manifest):
         raise ValueError('runtime record belongs to a different build snapshot')
     if data.get('taxonomy_selection'):
         verify(data['taxonomy_selection'])
-    manifest['config']['genegalleon'] = data['genegalleon_config']
-    manifest['genegalleon'] = data['genegalleon']
+    manifest['config']['mintx'] = data['mintx_config']
+    manifest['mintx'] = data['mintx']
     manifest['software_lock'] = data['software_lock']
     manifest['raw_inputs'] = data['raw_inputs']
     manifest['busco_reference'] = data.get('busco_reference', manifest.get('busco_reference'))
@@ -68,7 +68,7 @@ def save_runtime(path, manifest, references, raw_inputs, files, rebuilds):
     snapshot = Path(path) / 'work/cache/odb' / cache_namespace(manifest["config"]["odb"]) / 'reused/snapshot.json'
     data = {'schema_version': 1,
             'prepared_sha256': json.loads((Path(path) / 'checksums.json').read_text())['build.json'],
-            'genegalleon_config': manifest['config']['genegalleon'], 'genegalleon': manifest['genegalleon'],
+            'mintx_config': manifest['config']['mintx'], 'mintx': manifest['mintx'],
             'software_lock': manifest['software_lock'], 'references': references,
             'busco_reference': manifest.get('busco_reference'),
             'taxonomy_reference': manifest.get('taxonomy_reference'),
@@ -279,20 +279,17 @@ def verify_and_stage(path, manifest, workers=4, software=None, cached_only=False
     if pending:
         if cached_only and software is None:
             from dataset_software import resolve_cached
-            software = resolve_cached(manifest['config']['genegalleon'])
+            software = resolve_cached(manifest['config']['mintx'])
             if software is None:
                 raise UncachedVerification('uncached software preparation')
         if software is not None:
             for entry in software[1]:
                 verify(entry)
-        manifest['config']['genegalleon'], manifest['genegalleon'], manifest['software_lock'] = (
-            software if software is not None else resolve_software(manifest['config']['genegalleon']))
-        from taxonomy_reference import prepare as prepare_taxonomy
-        manifest['taxonomy_reference'] = prepare_taxonomy(manifest['config'].get('taxonomy', {}), manifest['config']['genegalleon'],
-                                                         expected=manifest.get('taxonomy_reference'), cached_only=cached_only)
+        manifest['config']['mintx'], manifest['mintx'], manifest['software_lock'] = (
+            software if software is not None else resolve_software(manifest['config']['mintx']))
         if needs_busco:
             from busco_reference import prepare as prepare_busco
-            manifest['busco_reference'] = prepare_busco(manifest['config']['busco'], manifest['config']['genegalleon'],
+            manifest['busco_reference'] = prepare_busco(manifest['config']['busco'], manifest['config']['mintx'],
                                                        expected=manifest.get('busco_reference'), cached_only=cached_only)
     if rebuilds and previous is not None:
         invalidate_mapping(path, manifest, rebuilds)
@@ -386,7 +383,7 @@ def cached_preparation(path, manifest, context):
         return False, None
     software = None
     if any(row['action'] in {'new', 'partial', 'rebuild'} for row in context['items']):
-        software = resolve_cached(manifest['config']['genegalleon'])
+        software = resolve_cached(manifest['config']['mintx'])
         if software is None:
             return False, None
     return True, software

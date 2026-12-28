@@ -36,12 +36,10 @@ def curated_project(tmp_path):
            'accepted_samples': 'datasets/leaf/accepted_samples.tsv',
            'previous_metadata': 'datasets/leaf/metadata.tsv',
            'excluded_accessions': 'datasets/leaf/excluded_accessions.tsv',
-           'overrides': 'datasets/leaf/overrides.tsv', 'busco_threshold': 0.5}
+           'overrides': 'datasets/leaf/overrides.tsv', 'completeness_threshold': 0.5}
     config = dataset / 'selection.yaml'
     config.write_text(yaml.safe_dump(cfg))
-    (dataset / 'build.yaml').write_text(yaml.safe_dump({'genegalleon': {
-        'version': '0.7.77', 'revision': 'a' * 40,
-        'image_uri': 'docker://example/image@sha256:' + 'a' * 64}}))
+    (dataset / 'build.yaml').write_text(yaml.safe_dump({'mintx': {'version': '0.7.9'}}))
     previous = [annotate(row(1, 'OLD1')), annotate(row(2, 'BAD2'))]
     write_tsv(dataset / 'metadata.tsv', list(previous[0]), previous)
     write_tsv(dataset / 'accepted_samples.tsv', catalog.ACCEPTED_FIELDS,
@@ -691,7 +689,7 @@ def completed_baseline(curated_project, monkeypatch):
     image = root / 'fixed.sif'
     image.write_bytes(b'fixed container test receipt')
     build = {'config': yaml.safe_load((dataset / 'build.yaml').read_text()),
-             'software_lock': {'container': {'files': [file_record(image)]}}}
+             'software_lock': {'engine': 'mintx', 'version': '0.7.9', 'files': [file_record(image)]}}
     write_json(database / 'provenance/build.json', build)
     manifest = database / 'manifest.json'
     write_json(manifest, {})
@@ -709,18 +707,18 @@ def completed_baseline(curated_project, monkeypatch):
     return curated_project, database, build
 
 
-@pytest.mark.parametrize('problem', ['no_receipt', 'different_image', 'different_revision'])
+@pytest.mark.parametrize('problem', ['no_receipt', 'different_engine', 'different_version'])
 def test_baseline_rejects_native_or_different_container(completed_baseline, problem):
     (root, dataset, cfg), database, build = completed_baseline
     if problem == 'no_receipt':
         build['software_lock'] = None
-    elif problem == 'different_image':
-        build['config']['genegalleon']['image_uri'] = 'docker://old/image@sha256:' + 'b' * 64
+    elif problem == 'different_engine':
+        build['software_lock']['engine'] = 'other'
     else:
-        build['config']['genegalleon']['revision'] = 'b' * 40
+        build['software_lock']['version'] = '0.7.8'
     write_json(database / 'provenance/build.json', build)
     before = (dataset / 'accepted_samples.tsv').read_bytes()
-    with pytest.raises(ValueError, match='matching pinned-container receipt'):
+    with pytest.raises(ValueError, match='matching MinTx version receipt'):
         catalog.initialize(root, cfg, database, root / 'original.tsv',
                            dataset / 'excluded_accessions.tsv', replace=True)
     assert (dataset / 'accepted_samples.tsv').read_bytes() == before
@@ -729,10 +727,10 @@ def test_baseline_rejects_native_or_different_container(completed_baseline, prob
 @pytest.mark.parametrize('threshold, expected', [
     (0.5, ['OLD1']), (0.4, ['OLD1', 'LOW3']), (0.4001, ['OLD1']),
     (0.4000001, ['OLD1']), (0.9, [])])
-def test_baseline_applies_adoption_busco_threshold(completed_baseline, threshold, expected):
+def test_baseline_applies_adoption_completeness_threshold(completed_baseline, threshold, expected):
     (root, dataset, cfg), database, build = completed_baseline
     definition = yaml.safe_load(cfg['_path'].read_text())
-    definition['busco_threshold'] = threshold
+    definition['completeness_threshold'] = threshold
     cfg['_path'].write_text(yaml.safe_dump(definition))
     cfg = catalog.configuration(root, cfg['_path'])
     original_exclusions = file_record(dataset / 'excluded_accessions.tsv')
@@ -754,21 +752,21 @@ def test_baseline_applies_adoption_busco_threshold(completed_baseline, threshold
 
 
 @pytest.mark.parametrize('threshold', [-0.1, 1.1, None, True, '0.5', float('nan'), float('inf')])
-def test_invalid_adoption_busco_threshold_is_rejected(curated_project, threshold):
+def test_invalid_adoption_completeness_threshold_is_rejected(curated_project, threshold):
     root, dataset, cfg = curated_project
     definition = yaml.safe_load(cfg['_path'].read_text())
-    definition['busco_threshold'] = threshold
+    definition['completeness_threshold'] = threshold
     cfg['_path'].write_text(yaml.safe_dump(definition))
-    with pytest.raises(ValueError, match='busco_threshold must be'):
+    with pytest.raises(ValueError, match='completeness_threshold must be'):
         catalog.configuration(root, cfg['_path'])
 
 
-def test_adoption_busco_threshold_defaults_to_half(curated_project):
+def test_adoption_completeness_threshold_defaults_to_half(curated_project):
     root, dataset, cfg = curated_project
     definition = yaml.safe_load(cfg['_path'].read_text())
-    definition.pop('busco_threshold')
+    definition.pop('completeness_threshold')
     cfg['_path'].write_text(yaml.safe_dump(definition))
-    assert catalog.configuration(root, cfg['_path'])['busco_threshold'] == 0.5
+    assert catalog.configuration(root, cfg['_path'])['completeness_threshold'] == 0.5
 
 
 @pytest.mark.parametrize('mode', ['omitted', 'null', 'missing_file'])

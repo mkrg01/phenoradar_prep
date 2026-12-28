@@ -170,7 +170,7 @@ def test_new_override_updates_both_legacy_caps_without_mutation(public_slurm, tm
                                              'per_job_resources': {'sample': {'cpus': 8}}}}))
     updated = execution_settings(legacy, retry)
     assert updated['concurrency'] == updated['jobs'] == 5
-    assert updated['stages']['sample'] == {'cpus': 8, 'mem_gb': 128, 'time': '16-00:00:00'}
+    assert updated['stages']['sample'] == {'cpus': 8, 'mem_gb': 16, 'time': '16-00:00:00'}
     assert legacy == original
     assert execution_settings(legacy)['concurrency'] == 3
     assert execution_settings(legacy)['jobs'] == 7
@@ -178,19 +178,19 @@ def test_new_override_updates_both_legacy_caps_without_mutation(public_slurm, tm
 
 @pytest.mark.parametrize('limits,expected', [
     ({'jobs': 3}, 3),
-    ({'cpus': 10}, 2),
-    ({'mem_gb': 512}, 4),
-    ({'cpus': 10, 'mem_gb': 128}, 1),
+    ({'cpus': 10}, 10),
+    ({'mem_gb': 512}, 32),
+    ({'cpus': 10, 'mem_gb': 16}, 1),
 ])
 def test_array_limits_use_all_budgets(public_slurm, limits, expected):
     slurm = merge_slurm(public_slurm, {'total_limits': limits})
     assert array_concurrency(slurm, 'sample') == expected
     # Budgeting changes concurrency, never the job request.
-    assert slurm['stages']['sample']['cpus'] == 4
-    assert slurm['stages']['sample']['mem_gb'] == 128
+    assert slurm['stages']['sample']['cpus'] == 1
+    assert slurm['stages']['sample']['mem_gb'] == 16
 
 
-@pytest.mark.parametrize('key,value', [('cpus', 3), ('mem_gb', 127)])
+@pytest.mark.parametrize('key,value', [('mem_gb', 15)])
 def test_single_array_job_must_fit_budget(public_slurm, key, value):
     slurm = merge_slurm(public_slurm, {'total_limits': {key: value}})
     with pytest.raises(ValueError, match='sample requires.*exceeding total_limits'):
@@ -255,7 +255,7 @@ def test_null_override_removes_legacy_count_caps_but_keeps_cpu_budget(public_slu
     retry.write_text('slurm:\n  total_limits:\n    jobs: null\n')
     updated = execution_settings(slurm, retry)
     assert updated['jobs'] is updated['concurrency'] is None
-    assert array_concurrency(updated, 'sample') == 4
+    assert array_concurrency(updated, 'sample') == 16
     assert slurm['jobs'] == slurm['concurrency'] == 2
 
 

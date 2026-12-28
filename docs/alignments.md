@@ -40,11 +40,11 @@ aggregation rejects such assignments.
 
 Results are in `results/<build>/downstream/<analysis>/orthogroups/alignments/`:
 
-- `{og}.faa.gz`: trimAl-filtered alignment with original gene IDs and all copies retained.
+- `{og}.faa.zst`: trimAl-filtered alignment with original gene IDs and all copies retained.
 - `occupancy.tsv`: counts, fractions and selection decisions for all candidate OGs.
 - `provenance.json`: completed alignment inventory and provenance.
 
-The FASTA retains all mapped copies under their original gene IDs. trimAl
+Headers have the form `>Plant_one_DRR123_g42 tpm=0.125`. Each mapped copy retains its original group TPM. trimAl
 treats noncanonical residues as gaps while selecting columns and restores the
 original characters in retained columns. Copies can become entirely gaps.
 Positions refer to the trimmed alignment. For full-length coordinates, map a

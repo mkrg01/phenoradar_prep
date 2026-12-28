@@ -4,13 +4,13 @@ name: angiosperm_leaf  # Dataset prefix; no manual date suffix needed.
 name_mode: timestamp  # New builds append UTC preparation time; --name sets an exact name.
 metadata: input/metadata.tsv  # Input sample/run table (TSV).
 excluded_accessions: config/excluded_accessions.tsv  # Manual run exclusions; null disables.
-reuse_from: results/angiosperm_leaf_20260928/database  # Build/database path or list, auto for prior sample stages, null for a fresh build.
+reuse_from: auto  # Only compatible MinTx products. null for a fresh build.
 rebuild_samples: []  # Sample IDs or run accessions to process from scratch in this new build.
 translation:
   table: 1  # NCBI genetic code for CDS translation; 1 = standard.
 busco:
   lineage: embryophyta_odb12  # BUSCO lineage dataset for completeness and marker extraction.
-  cache_dir: resources/busco  # Shared, immutable lineage downloads; null uses GeneGalleon's per-sample cache.
+  cache_dir: resources/mintx  # Shared MinTx lineage index
 taxonomy:
   cache_dir: resources/taxonomy  # Shared ETE/NCBI database; null uses per-sample downloads.
   missing_taxid: exclude  # Exclude unresolved IDs before sample jobs; error stops, null preserves legacy selection.
@@ -24,12 +24,13 @@ odb:
   version: v12  # Reuse mapping when both this release and ncbi_tax_id match.
   chunk_size: 50  # Maximum samples per ODB mapping chunk.
   ncbi_tax_id: 3193  # OrthoDB mapping clade: Embryophyta (land plants); NCBI Taxonomy ID.
-genegalleon:
-  version: 0.8.276  # Latest source on 2026-10-16; update explicitly.
-  revision: 7f2fa68585deb9d470ea1a1146671d2d2d7b8c53  # Pinned source commit.
-  image_uri: docker://ghcr.io/kfuku52/genegalleon@sha256:0342363342b56ab56161acf91774bf2243ffd76c9bdfca1fa7fb3df36ba440a4  # Container pinned by OCI digest.
-  settings:
-    assembly_method: rnaSPAdes  # Transcriptome assembler passed to GeneGalleon.
+mintx:
+  version: 0.7.9
+  executable: mintx  # PATH or an absolute path
+  reads: auto  # auto, local, remote, ena, ddbj, sra
+  sra_roots: [/usr/local/shared_data/sra, /usr/local/shared_data/dra]
+  max_reads: null  # Individual reads, not pairs. null uses the entire library.
+  completeness_threshold: 0.5  # Before translation and mapping. Can be lowered in a new build.
 execution:
   scheduler: auto  # Detect the allocated job or available scheduler clients.
   partition: null  # null: cluster default; multiple: "epyc,rome,medium".
@@ -38,9 +39,9 @@ execution:
     cpus: null  # Total CPU request budget; null adds no workflow-wide limit.
     mem_gb: null  # Total memory request budget in GB; null adds no workflow-wide limit.
   per_job_resources:  # Per-job requests; cpus = CPU count, mem_gb = GB, time = days-HH:MM:SS.
-    sample:  # One GeneGalleon job runs assembly, BUSCO, quant, and merge.
-      cpus: 4
-      mem_gb: 128
+    sample:  # One MinTx job per sample
+      cpus: 1
+      mem_gb: 16
       time: "16-00:00:00"
     taxonomy_screen:
       cpus: 4

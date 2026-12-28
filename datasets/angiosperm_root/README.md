@@ -7,11 +7,7 @@ See the [shared selection policy](../README.md#selection-policy).
 
 ## Updating metadata
 
-Activate the [host environment](../../docs/running.md#installation-and-normal-execution)
-or set `WORKFLOW_PYTHON` to a Python with PyYAML. On HGC, make the
-[pinned GeneGalleon SIF](../../docs/datasets.md#pinned-genegalleon-source-and-sif)
-available in the cache before submitting if the installed setuid Apptainer
-cannot convert OCI images with the required compression limits.
+Activate the [metadata environment](../environment.yaml) with AMALGKIT installed.
 
 Submit from the repository root. AMALGKIT reads the full SRA table back into
 memory when validating the written file.
@@ -27,7 +23,7 @@ module load apptainer
 JOB
 ```
 
-The job fetches SRA metadata, curates it with the pinned GeneGalleon image, and
+The job fetches SRA metadata, curates it with AMALGKIT, and
 writes `datasets/angiosperm_root/metadata.tsv`. Add `--dry-run` to review the
 candidate under `work/datasets/angiosperm_root/` before publishing it with the
 printed `accept` command.

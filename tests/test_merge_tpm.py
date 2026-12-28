@@ -13,7 +13,7 @@ TABLE_FIELDS = ["species", "run", "orthogroup", "tpm", "tpm_sum"]
 QC_FIELDS = ["species", "run", "targets", "protein_genes", "quantified_proteins", "mapped_targets",
              "ambiguous_targets", "retained_targets", "orthogroups", "total_tpm", "mapped_tpm",
              "mapped_tpm_fraction", "retained_tpm", "retained_tpm_fraction", "multimap"]
-OUTPUTS = ["tpm.tsv", "tpm_wide.tsv", "tpm_sum.tsv", "tpm_sum_wide.tsv", "mapping_qc.tsv"]
+OUTPUTS = ["tpm.tsv", "mapping_qc.tsv"]
 
 
 def save_run(directory, species, run, entries, compressed=False):
@@ -63,31 +63,19 @@ def test_exact_tables_single_input_pass_and_independent_runs(tmp_path, monkeypat
     assert reads == [samples, *paths]
 
     expected = tmp_path / "expected"
-    ordered = sorted(manifest, key=lambda row: (row["species"], row["run"]))
-    groups = ["OG1", "OG2", "OG3", odd_group]
-    for value in ["tpm", "tpm_sum"]:
-        fields = ["species", "orthogroup", value]
-        write_tsv(expected / f"{value}.tsv", fields,
-                  [{key: row[key] for key in fields} for row in all_rows])
-        wide = []
-        for sample in ordered:
-            row = {"species": sample["species"]}
-            row.update(dict.fromkeys(groups, 0))
-            row.update({entry["orthogroup"]: entry[value] for entry in all_rows
-                        if entry["run"] == sample["run"]})
-            wide.append(row)
-        write_tsv(expected / f"{value}_wide.tsv", ["species", *groups], wide)
+    fields = ["species", "orthogroup", "tpm"]
+    write_tsv(expected / "tpm.tsv", fields, [{k: row[k] for k in fields} for row in all_rows])
     write_tsv(expected / "mapping_qc.tsv", QC_FIELDS, reports)
     for name in OUTPUTS:
-        produced = actual / (name + '.gz' if compressed and name != 'mapping_qc.tsv' else name)
+        produced = actual / (name + '.zst' if compressed and name != 'mapping_qc.tsv' else name)
         with text_open(produced) as handle:
             assert handle.read() == (expected / name).read_text(), name
         if compressed and name != 'mapping_qc.tsv':
             assert not (actual / name).exists()
-    for use_gzip in (not compressed, compressed):
-        merge_tpm.merge(samples, runs, actual, compressed=use_gzip)
+    for use_zstd in (not compressed, compressed):
+        merge_tpm.merge(samples, runs, actual, compressed=use_zstd)
         for name in OUTPUTS:
-            produced = actual / (name + '.gz' if use_gzip and name != 'mapping_qc.tsv' else name)
+            produced = actual / (name + '.zst' if use_zstd and name != 'mapping_qc.tsv' else name)
             with text_open(produced) as handle:
                 assert handle.read() == (expected / name).read_text(), name
         assert len(list(actual.iterdir())) == len(OUTPUTS)
@@ -144,8 +132,8 @@ def test_empty_selection_writes_headers(tmp_path):
     samples = tmp_path / "samples.tsv"
     write_tsv(samples, ["species", "run"], [])
     out = tmp_path / "out"
-    merge_tpm.merge(samples, tmp_path / "runs", out)
-    assert (out / "tpm_wide.tsv").read_text() == "species\n"
+    merge_tpm.merge(samples, tmp_path / "runs", out, compressed=False)
+    assert not (out / "tpm_wide.tsv").exists()
     assert all(read_tsv(out / name) == [] for name in OUTPUTS)
 
 

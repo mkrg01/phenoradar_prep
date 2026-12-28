@@ -94,7 +94,7 @@ def test_analysis_submit_prepares_and_retries_saved_conditions(completed_project
     before = (run / 'analysis.json').read_bytes()
     assert len(scheduler['commands']) == 1
     assert json.loads((run / 'jobs/submission_0001.json').read_text())['state'] == 'submitted'
-    cfg['selection']['busco_threshold'] = 2  # Invalid for a new run, irrelevant to this saved run.
+    cfg['selection']['completeness_threshold'] = 2  # Invalid for a new run, irrelevant to this saved run.
     cfg_path.write_text(yaml.safe_dump(cfg))
     resources = root / 'retry.yaml'; resources.write_text('slurm:\n  stages:\n    controller:\n      mem_gb: 12\n')
     invoke(monkeypatch, analysis, *command, '--dry-run', '--resources', 'retry.yaml')
@@ -216,7 +216,7 @@ def test_public_budget_override_limits_arrays_and_preserves_saved_build(dataset_
     assert [next(a for a in cmd if a.startswith('--array=')) for cmd in commands] == [
         '--array=1%2']
     assert '--cpus-per-task=8' in commands[0]
-    assert '--mem=128000M' in commands[0]
+    assert '--mem=16000M' in commands[0]
     assert len(commands) == 1
     assert (build / 'build.json').read_bytes() == before
 
@@ -226,7 +226,7 @@ def test_impossible_budget_fails_before_any_slurm_submission(dataset_project, sc
     root = dataset_project
     build = new_dataset(root)
     resources = root / 'retry.yaml'
-    resources.write_text('slurm:\n  total_limits:\n    mem_gb: 127\n')
+    resources.write_text('slurm:\n  total_limits:\n    mem_gb: 15\n')
     with pytest.raises(ValueError, match='sample requires.*total_limits.mem_gb'):
         dataset.submit(build, resources=resources)
     assert not scheduler['commands']
@@ -261,7 +261,7 @@ def test_pilot_submission_prepares_only_selected_workspaces(dataset_project, sch
     commands = dataset.submit(build, species=pilot)
     assert len(commands) == 1
     assert '--array=1' in commands[0]
-    workspaces = build / 'work/genegalleon'
+    workspaces = build / 'work/mintx'
     assert {p.name for p in workspaces.iterdir()} == {items[1]['species']}
     # Adding the other samples later preserves the original sample identities.
     scheduler['running'] = False

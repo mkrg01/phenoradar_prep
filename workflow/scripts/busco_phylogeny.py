@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 import re
 
-from common import atomic_writer, file_record, now, read_tsv, write_json, write_tsv
+from common import text_open, atomic_writer, file_record, now, read_tsv, write_json, write_tsv
 
 
 SAFE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
@@ -49,7 +49,7 @@ def prepare_cds(sequence, marker, codon_table):
     normalized = sequence.replace("U", "T").replace("X", "N").replace(".", "-")
     if not normalized or set(normalized) - set("ACGTRYSWKMBDHVN-"):
         raise ValueError(f"empty/invalid CDS alphabet: {marker}")
-    # genegalleon's padding heuristic can change the reading frame to reduce
+    # The cdskit padding heuristic can change the reading frame to reduce
     # internal stops. Record that decision explicitly; it is not an ORF proof.
     result = modules["pad"].process_record_padding(marker, normalized, codon_table, "N")
     padded = result["new_seq"]
@@ -85,8 +85,7 @@ def prepare_cds(sequence, marker, codon_table):
 
 def fasta_records(path, *, full_header=False):
     """Stream a FASTA; memory is bounded by one sequence."""
-    opener = gzip.open if str(path).endswith(".gz") else open
-    with opener(path, "rt") as handle:
+    with text_open(path) as handle:
         name, parts = None, []
         for line in handle:
             line = line.strip()
@@ -129,8 +128,7 @@ def busco_table(path, expected_lineage):
     hits = defaultdict(list)
     lineage = None
     header = False
-    opener = gzip.open if str(path).endswith(".gz") else open
-    with opener(path, "rt") as handle:
+    with text_open(path) as handle:
         for number, line in enumerate(handle, 1):
             if line.startswith("#"):
                 match = re.search(r"lineage dataset is:\s*(\S+)", line)

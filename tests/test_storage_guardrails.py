@@ -222,15 +222,15 @@ def test_successful_worker_compacts_before_whole_build_completes(dataset_project
     from dataset import load, stage_workspace, worker
     build = new_dataset(dataset_project)
     stage_workspace(build, load(build), [1])
-    work = build / 'work/genegalleon/New_plant_SRR1'
-    cache = work / '.gg_cache/content_digests.sqlite3'
+    work = build / 'work/mintx/New_plant_SRR1'
+    cache = work / 'scratch/cache.sqlite3'
     cache.parent.mkdir(); cache.write_bytes(b'cached digest row\n' * 10000)
     worker(build, 1)
     assert not (build / 'completed.json').exists()
     assert not cache.exists()
-    assert (work / 'diagnostics.tar.gz').is_file()
+    assert (work / 'products/abundance.tsv.gz').is_file()
     events = native_events(build)
     worker(build, 1)
     assert native_events(build) == events
     saved = json.loads((build / 'jobs/status/New_plant_SRR1.sample.json').read_text())
-    assert saved['native_exit_code'] == 0
+    assert saved['state'] == 'reused'

@@ -77,7 +77,7 @@ def discover(source, exclusions=()):
         include(SEQUENCE_EXPRESSION)
     if branch("orthogroups", [f"{ORTHOGROUP_EXPRESSION}/tpm.tsv", f"{ORTHOGROUP_EXPRESSION}/mapping_qc.tsv"]):
         folder(ORTHOGROUP_EXPRESSION)
-        for name in ('tpm', 'tpm_sum', 'tpm_wide', 'tpm_sum_wide', 'mapping_qc'):
+        for name in ('tpm', 'mapping_qc'):
             include(f'{ORTHOGROUP_EXPRESSION}/{name}.tsv')
     if branch("mapping", [f"{ORTHOGROUP_MAPPING}/{name}" for name in
                           ["snapshot.json"]]):
@@ -128,9 +128,9 @@ def discover(source, exclusions=()):
             if not filtered:
                 hashes[str(path)] = record["alignment"]["sha256"]
         for path in (source / ORTHOGROUP_ALIGNMENTS).glob("*"):
-            if not path.name.endswith(('.faa', '.faa.gz')):
+            if not path.name.endswith(('.faa', '.faa.gz', '.faa.zst')):
                 include(str(path.relative_to(source)))
-    elif any(p.name.endswith(('.faa', '.faa.gz')) for p in (source / ORTHOGROUP_ALIGNMENTS).glob('*.faa*')):
+    elif any(p.name.endswith(('.faa', '.faa.gz', '.faa.zst')) for p in (source / ORTHOGROUP_ALIGNMENTS).glob('*.faa*')):
         sections["alignments"] = "incomplete"
 
     # Species/run identity comes from the selected manifest, never stale files.
@@ -229,7 +229,7 @@ def validate_expression(path, runs, feature, value, *, collect_features=True):
     source = record(path)
     context = digest(dict(validator=_EXPRESSION_VALIDATOR_SHA, python=list(sys.version_info),
                           runs=sorted(runs.items()), feature=feature, value=value,
-                          collect_features=collect_features, gzip=str(path).endswith('.gz')))
+                          collect_features=collect_features, encoding=path.suffix))
     indexed = cache.validation('expression-v1', source['sha256'], context)
     features = indexed.get('features') if indexed is not None else None
     valid = (isinstance(features, list) and all(isinstance(v, str) for v in features)
@@ -307,6 +307,10 @@ def validate_alignment(path, species):
     seen, width = set(), None
     for header, sequence in fasta_records(path):
         gene = header.split()[0]
+        if path.suffix == ".zst":
+            weights = [part[4:] for part in header.split()[1:] if part.startswith("tpm=")]
+            if len(weights) != 1 or not math.isfinite(float(weights[0])) or float(weights[0]) < 0:
+                raise ValueError(f"missing or invalid alignment TPM for {gene}")
         if species_from_gene_id(gene) not in species or gene in seen:
             raise ValueError("unexpected species or duplicate gene in alignment: " + str(path))
         seen.add(gene)
@@ -418,7 +422,7 @@ def validate(source, exclusions=(), trait="C4"):
             if feature == "orthogroup":
                 orthogroups = features
     for dest, path in artifacts.items():
-        if dest.startswith(f"{ORTHOGROUP_ALIGNMENTS}/") and path.name.endswith(('.faa', '.faa.gz')):
+        if dest.startswith(f"{ORTHOGROUP_ALIGNMENTS}/") and path.name.endswith(('.faa', '.faa.gz', '.faa.zst')):
             validate_alignment(path, species)
         elif dest in {"kegg/ko_modules.tsv", "kegg/ko_pathways.tsv"}:
             validate_groups(path, "module" if "modules" in dest else "pathway")

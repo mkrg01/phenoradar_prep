@@ -1,7 +1,10 @@
-# Host orchestration only; AMALGKIT runs inside the pinned GeneGalleon SIF.
+# Optional standalone metadata preparation.
 channels:
   - conda-forge
   - nodefaults
 dependencies:
   - python=3.12
   - pyyaml=6.0.3
+  - pip
+  - pip:
+      - "amalgkit @ https://codeload.github.com/kfuku52/amalgkit/tar.gz/ccd5e050e1a2d1ea10593fc34f90f9fe3c23431b"

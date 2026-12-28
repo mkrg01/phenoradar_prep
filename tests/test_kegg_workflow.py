@@ -192,7 +192,7 @@ def test_kegg_standalone_incremental_and_opt_in_full(tiny_inputs, fake_odb, froz
     config["kegg"]["enabled"] = True
     configfile.write_text(yaml.safe_dump(config))
     execute(targets=())
-    assert [r["species"] for r in read_tsv(out.parent / "orthogroups/expression/tpm.tsv.gz")] == ["Beta_sp-X", "Beta_sp-X"]
+    assert [r["species"] for r in read_tsv(out.parent / "orthogroups/expression/tpm.tsv.zst")] == ["Beta_sp-X", "Beta_sp-X"]
     assert len(odb_events.read_text().splitlines()) == 2  # Legacy mapping reran for the smaller sample set.
     assert "Nothing to be done" in execute(["--dry-run"], targets=())
 
@@ -283,7 +283,7 @@ def test_kegg_reuses_completed_database_without_mapping_or_translation(
     execute(build, "database")
     receipt = complete(build)
     before = receipt.read_bytes()
-    assert load_complete(build)["schema_version"] == 5
+    assert load_complete(build)["schema_version"] == 6
     cfg = yaml.safe_load((root / "config/analysis.yaml").read_text())
     cfg["inputs"]["species_trait"] = None
     cfg["alignment"]["enabled"] = False

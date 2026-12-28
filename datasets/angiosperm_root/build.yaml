@@ -10,13 +10,12 @@ metadata_selection:
   rules: datasets/angiosperm_root/select_rules.tsv
   accepted_samples: datasets/angiosperm_root/accepted_samples.tsv
   overrides: datasets/angiosperm_root/overrides.tsv
-  busco_threshold: 0.5  # Below-threshold new runs are excluded by record; adopted runs are retained.
 taxonomy_screen:
   enabled: true
   method: angiosperms353
   batch_size: 24  # Maximum samples per taxonomy screen job.
   max_registered_support: 0.10
-reuse_from: auto
+reuse_from: auto  # Only compatible MinTx products. null for a fresh build.
 translation:
   table: 1
 busco:
@@ -24,12 +23,13 @@ busco:
 odb:
   chunk_size: 50
   ncbi_tax_id: 3193
-genegalleon:
-  version: 0.8.276  # Latest source on 2026-10-16; update explicitly.
-  revision: 7f2fa68585deb9d470ea1a1146671d2d2d7b8c53
-  image_uri: docker://ghcr.io/kfuku52/genegalleon@sha256:0342363342b56ab56161acf91774bf2243ffd76c9bdfca1fa7fb3df36ba440a4
-  settings:
-    assembly_method: rnaSPAdes
+mintx:
+  version: 0.7.9
+  executable: mintx  # PATH or an absolute path
+  reads: auto  # auto, local, remote, ena, ddbj, sra
+  sra_roots: [/usr/local/shared_data/sra, /usr/local/shared_data/dra]
+  max_reads: null  # Individual reads, not pairs. null uses the entire library.
+  completeness_threshold: 0.5  # Before translation and mapping. Can be lowered in a new build.
 execution:
   scheduler: auto  # Detect the allocated job or available scheduler clients.
   partition: null
@@ -38,9 +38,9 @@ execution:
     cpus: null
     mem_gb: null
   per_job_resources:
-    sample:  # One GeneGalleon job runs assembly, BUSCO, quant, and merge.
-      cpus: 4
-      mem_gb: 128
+    sample:  # One MinTx job per sample
+      cpus: 1
+      mem_gb: 16
       time: "16-00:00:00"
     taxonomy_screen:
       cpus: 4

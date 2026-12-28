@@ -6,7 +6,7 @@ KEYS = {
                "scratch_min_free_bytes scratch_min_free_inodes scratch_max_bytes scratch_max_inodes "
                "scratch_reserve_bytes scratch_reserve_inodes allow_shared_scratch "
                "start_fraction stop_fraction series_max_bytes task_limits projection_factor",
-    "selection": "busco_threshold species_list",
+    "selection": "completeness_threshold species_list",
     "translation": "table",
     "odb": "ncbi_tax_id incremental cache_dir chunk_size version",
     "alignment": "enabled min_sample_fraction trimal_mode",

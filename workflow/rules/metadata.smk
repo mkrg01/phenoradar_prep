@@ -36,7 +36,7 @@ checkpoint select_metadata:
         outdir=META,
         cds=INPUTS["cds_dir"],
         quant=INPUTS["quant_dir"],
-        threshold=config["selection"]["busco_threshold"],
+        threshold=config["selection"]["completeness_threshold"],
         subset_flag="--species-list" if config["selection"]["species_list"] else ""
     log: f"{LOG}/metadata.log"
     conda: "../envs/analysis.yaml"

@@ -1,11 +1,12 @@
 """Compressed outputs retain expression values, alignment records, and export checks."""
 import gzip
+import pytest
 import json
 import shutil
 
 from alignment_batches import batch_targets, plan, run_batch
 from analysis_validation import validate
-from common import file_record, read_tsv, text_open, write_json, write_tsv
+from common import atomic_writer, file_record, read_tsv, text_open, write_json, write_tsv
 from filter_species import export, fasta_records
 from og_kegg import aggregate
 from test_alignment_batches import fixture
@@ -60,7 +61,8 @@ def test_gzip_batches_reuse_plain_cache_and_validate_compressed_members(tmp_path
     assert not list(out.glob('*.faa'))
 
 
-def test_compressed_analysis_exports_and_verifies_without_changing_residues(snapshot):
+@pytest.mark.parametrize('suffix', ['.gz', '.zst'])
+def test_compressed_analysis_exports_and_verifies_without_changing_residues(snapshot, suffix):
     source, traits = snapshot
     metadata = source / 'metadata/metadata_high_busco.tsv'
     rows = [{**row, 'family': 'Plantaceae'} for row in read_tsv(metadata)]
@@ -72,18 +74,23 @@ def test_compressed_analysis_exports_and_verifies_without_changing_residues(snap
     for entry in report['alignments']:
         paths.append(source / 'orthogroups/alignments' / (entry['orthogroup'] + '.faa'))
     for path in paths:
-        compressed = path.with_name(path.name + '.gz')
-        compressed.write_bytes(gzip.compress(path.read_bytes(), mtime=0))
+        compressed = path.with_name(path.name + ('.gz' if path.parent.name == 'kegg' else suffix))
+        with atomic_writer(compressed) as out:
+            for line in path.read_text().splitlines():
+                if path.suffix == '.faa' and line.startswith('>'):
+                    line += ' tpm=0'
+                print(line, file=out)
         path.unlink()
     for entry in report['alignments']:
-        entry['alignment'] = file_record(source / 'orthogroups/alignments' / (entry['orthogroup'] + '.faa.gz'))
+        entry['alignment'] = file_record(source / 'orthogroups/alignments' / (entry['orthogroup'] + '.faa' + suffix))
     write_json(report_path, report)
     filtered = source / 'filtered'
     export(source, ['Plant_A'], filtered, traits)
     validate(source, exclusions=['Plant_A'])
-    rows = read_tsv(filtered / 'orthogroups/expression/tpm.tsv.gz')
+    rows = read_tsv(filtered / ('orthogroups/expression/tpm.tsv' + suffix))
     assert {r['species'] for r in rows} == set(SPECIES[1:])
     assert {r['tpm'] for r in rows} == {'1000000.000000'}
     assert (filtered / 'kegg/ko_tpm_sum.tsv.gz').is_file()
-    alignment = filtered / 'orthogroups/alignments/OGshared.faa.gz'
+    alignment = filtered / ('orthogroups/alignments/OGshared.faa' + suffix)
+    assert all(header.endswith(' tpm=0') for header, _ in fasta_records(alignment))
     assert all(sequence == '--C--D' for _, sequence in fasta_records(alignment))

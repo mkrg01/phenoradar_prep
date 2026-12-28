@@ -133,7 +133,7 @@ def move_alignment(source, destination):
     """Move without duplicating storage; publish cross-filesystem copies atomically."""
     source, destination = Path(source), Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if (source.suffix == '.gz') != (destination.suffix == '.gz'):
+    if source.suffix != destination.suffix:
         with text_open(source) as original, atomic_writer(destination) as target:
             shutil.copyfileobj(original, target)
         source.unlink()
@@ -196,9 +196,9 @@ def run_batch(batch, inputs, outdir, reports, receipt, cpus=DEFAULT_BATCH_CPUS, 
         raise FileNotFoundError(f'trimAl executable unavailable: {trimal_command}')
 
     def process(og):
-        suffix = '.faa.gz' if compressed else '.faa'
+        suffix = '.faa.zst' if compressed == 'zstd' else '.faa.gz' if compressed else '.faa'
         fasta, output, provenance = inputs / f'{og}.faa', outdir / f'{og}{suffix}', reports / f'{og}.json'
-        alternate = outdir / (f'{og}.faa' if compressed else f'{og}.faa.gz')
+        alternates = [outdir / f'{og}{ext}' for ext in ('.faa', '.faa.gz', '.faa.zst') if ext != suffix]
         cached = existing_product(cache / f'{og}.faa') if cache is not None else None
 
         def restore(source, report_path):
@@ -208,9 +208,10 @@ def run_batch(batch, inputs, outdir, reports, receipt, cpus=DEFAULT_BATCH_CPUS, 
             write_json(provenance, report)
 
         reused = reusable(fasta, output, provenance, threads, executable, trimal_mode, trimal_executable)
-        if not reused and reusable(fasta, alternate, provenance, threads, executable, trimal_mode, trimal_executable):
-            restore(alternate, provenance)
-            reused = True
+        for alternate in alternates:
+            if not reused and reusable(fasta, alternate, provenance, threads, executable, trimal_mode, trimal_executable):
+                restore(alternate, provenance)
+                reused = True
         if not reused and cache is not None and reusable(
                 fasta, cached, cache / f'{og}.json', threads, executable, trimal_mode, trimal_executable):
             restore(cached, cache / f'{og}.json')
@@ -224,10 +225,12 @@ def run_batch(batch, inputs, outdir, reports, receipt, cpus=DEFAULT_BATCH_CPUS, 
             else:
                 align(fasta, output, provenance, threads=threads, command=command,
                       trimal_mode=trimal_mode, trimal_command=trimal_command)
-        alternate.unlink(missing_ok=True)
+        for alternate in alternates:
+            alternate.unlink(missing_ok=True)
         if cache is not None:
             # A selected OG lives in the final directory, not in both locations.
             (cache / f'{og}.faa').unlink(missing_ok=True)
+            (cache / f'{og}.faa.zst').unlink(missing_ok=True)
             (cache / f'{og}.faa.gz').unlink(missing_ok=True)
             (cache / f'{og}.json').unlink(missing_ok=True)
         return og, [record(p) for p in (fasta, output, provenance)], reused
@@ -265,6 +268,7 @@ if __name__ == '__main__':
     p.add_argument('--cache')
     p.add_argument('--trimal-mode', choices=['gappyout', 'automated1', 'none'], default='gappyout')
     p.add_argument('--trimal-command', default='trimal')
+    p.add_argument('--zstd', dest='compressed', action='store_const', const='zstd')
     p.add_argument('--gzip', dest='compressed', action='store_true')
     args = vars(parser.parse_args())
     if args.get("trimal_mode") == "none":

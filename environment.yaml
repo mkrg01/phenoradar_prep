@@ -6,6 +6,9 @@ channels:
   - nodefaults
 dependencies:
   - python=3.12
+  - zstandard
+  - cdskit=0.27.0
+  - ncbi-vdb  # MinTx reads local SRA archives directly.
   - ete4=4.3.0  # Native output validation runs in the host environment.
   - brotli-python
   - snakemake-executor-plugin-slurm

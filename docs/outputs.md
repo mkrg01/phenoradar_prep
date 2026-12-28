@@ -11,7 +11,7 @@
 | `results/<build>/database/` | Portable sample products and provenance |
 | `results/<dataset>_latest` | Newest completed timestamp-mode build, by preparation time |
 | `results/<build>/downstream/<analysis>/` | Analysis settings, inputs, and results |
-| `results/<build>/work/` | GeneGalleon workspaces, computation, and build caches |
+| `results/<build>/work/` | MinTx workspaces, computation, and build caches |
 | `results/<build>/logs/` | Rule logs and benchmarks for the database and analyses |
 | `results/<build>/jobs/`, `<analysis>/jobs/` | Submission records, stage status, and launcher logs |
 | `reports/plan/` | Build preview reports; use `plan --outdir DIR` to choose another location |
@@ -30,19 +30,20 @@ follow the [sample identifier conventions](inputs.md#identifiers).
 | `metadata.tsv` | Metadata after run exclusions |
 | `source_metadata.tsv` | Build input metadata before run exclusions |
 | `manifest.json` | Build ID, dataset name, preparation/completion dates, metadata history, and product checksums |
-| `sample_processing.tsv` | One row per included sample, with generating versions, methods, references, and BUSCO completeness |
+| `sample_processing.tsv` | One row per included sample, with generating versions, methods, references, and MinTx completeness |
 | `provenance/metadata_provenance.json` | Frozen source metadata history, when configured |
 | `provenance/odb_reference_pin.json` | Shared reference checksum for new mapping runs |
-| `cds/{species}_longestCDS.fa.gz` | Longest CDS per gene |
-| `busco/summary.tsv`, `busco/full/` | Per-sample counts and full BUSCO tables |
+| `cds/{species}_longestCDS.fa.gz` | Longest ORF per MinTx representative |
+| `busco/summary.tsv`, `busco/full/` | MinTx estimates and marker calls in BUSCO format |
 | `quant/{species}/{run}/{run}_abundance.tsv.gz` | Gene expression: `target_id`, `tpm`, and all other source columns |
 | `proteins/{odb_species}_protein.fa.gz` | Translated proteins |
 | `odb/snapshot.json`, `odb/species/*.tsv.gz` | Mapping provenance and gene/OG tables |
 | `expression/runs/{run}.tsv.gz`, `{run}.qc.json` | Saved OG expression and QC |
 
-Databases and build caches gzip protein FASTA and expression tables,
-preserving all values and source columns. Analysis outputs also gzip the combined
-OG/KO expression tables, sequence TPM table, and OG alignment FASTA files.
+Database and build caches gzip protein FASTA and expression tables.
+Analysis uses Zstandard for OG expression and OG alignment FASTA, and gzip
+for KO tables. `qc/completeness.tsv` includes screened samples. Their original
+CDS, group TPM and marker calls are stored under `screened/` for reuse.
 
 ## Sample processing table
 
@@ -54,47 +55,22 @@ table. Reused products retain their generating versions.
 | `sample_id` | Sample identifier used in analysis results |
 | `scientific_name` | Biological species name |
 | `run_accession` | Input run accession or private run identifier |
-| `genegalleon_version` | Version that produced the sample's assembly, BUSCO, and quantification |
-| `assembly_method` | Recorded assembler method |
-| `read_acquisition_method` | `amalgkit`, `genegalleon_fallback`, `mixed`, or `unknown` |
-| `fastp_applied` | `yes`, `no`, `mixed`, or `unknown`, based on recorded processing evidence |
-| `busco_lineage` | BUSCO lineage dataset |
-| `busco_complete_percent` | Complete BUSCOs (single-copy + duplicated) as a percentage of total |
-| `phenoradar_prep_version` | Version that produced the saved OG expression |
-| `orthodb_release` | OrthoDB release used for mapping |
-| `orthodb_clade` | Mapping clade; uncommon groups use an NCBI Taxonomy ID |
-
-Read acquisition and fastp status cover the reads used for assembly and
-quantification. `mixed` means these stages used different methods or fastp
-statuses; if either stage is unrecorded, the corresponding value is `unknown`.
-`amalgkit` includes AMALGKIT's internal alternative downloads and local FASTQ
-processing; it does not identify a download provider. `genegalleon_fallback`
-identifies GeneGalleon's additional public-FASTQ recovery path.
-
-Stage-specific read records are stored in the database manifest and preserved
-when reusing products, copying `database/`, or cleaning up FASTQs and diagnostics.
-
-Unrecorded methods and versions are `unknown`. Local GeneGalleon sources append
-`+local.<content ID>` to the version. Detailed revisions, container identities,
-settings, and reuse history are kept in machine-readable provenance.
-
-You can also [export this table](datasets.md#sample-processing-table)
-to a separate directory.
+| `mintx_version`, `assembly_method` | Generating software |
+| `read_acquisition_method` | Local SRA, private file(s) or the requested public provider |
+| `fastp_applied` | `no` for the native workflow |
+| `marker_lineage`, `completeness_percent` | Marker panel and MinTx complete percentage |
+| `phenoradar_prep_version` | Workflow version |
+| `orthodb_release`, `orthodb_clade` | Mapping reference |
 
 ## Result files
 
 ```text
 results/<build>/downstream/<analysis>/
-  metadata/                  # Selected samples, traits, and BUSCO QC
-  expression/
-    sequence_tpm.tsv.gz       # Original per-sequence TPM: species, sequence_id, tpm
+  metadata/                  # Selected samples, traits, and marker QC
   orthogroups/
     mapping/                 # gene_id / orthogroup tables and provenance
     expression/
-      tpm_sum.tsv.gz         # Original TPM summed by OG
-      tpm.tsv.gz             # Rescaled OG TPM
-      tpm_sum_wide.tsv.gz
-      tpm_wide.tsv.gz
+      tpm.tsv.zst            # Rescaled OG TPM in long format
       mapping_qc.tsv
     alignments/              # Optional all-copy alignments
   kegg/                      # Optional KO annotation and expression
@@ -110,7 +86,7 @@ Start with these checks:
 | `metadata/species_metadata.tsv` | Traits, taxonomy, and available pair/block IDs; source checksums in the adjacent JSON |
 | `phylogeny/<tree>/contrast/species_metadata.tsv` | Branch-specific trait-clade, pair/block, and display-sample assignments |
 | `phylogeny/<tree>/contrast/phylogenetic_blocks.tsv` | One row per block with its anchoring pair and sample/species counts |
-| `metadata/busco_completeness.svg` | Per-sample BUSCO completeness |
+| `metadata/busco_completeness.svg` | Per-sample MinTx completeness |
 | `orthogroups/expression/mapping_qc.tsv` | Mapped/retained TPM fractions and ambiguous targets |
 
 Optional [analysis guides](index.md#choose-an-analysis) describe their own outputs.
@@ -139,15 +115,9 @@ remapping.
 Measurement peaks remain in the JSON receipt even when the bounded trace rotates.
 
 With the default `storage.keep_intermediates: false`, ODB and KofamScan remove
-temporary work after publishing results. GeneGalleon removes scratch after any
-attempt. Once all sample products are registered, cleanup also retires per-sample
-BUSCO/taxonomy downloads and unused assembly/quantification outputs.
-
-Private staged reads are removed only when the original is available and matches.
-Original inputs, registered products, logs, and failed samples' restart data are
-kept. Shared [BUSCO](configuration.md#shared-busco-references) and
-[taxonomy](configuration.md#shared-taxonomy-database) references remain available
-for reuse and retries.
+temporary work after publishing results. MinTx scratch is removed after each attempt.
+Private reads remain in place. Verified CDS, group TPM and marker calls are
+kept for reuse. Shared marker and taxonomy references remain available.
 
 After an interrupted job stops, inspect cleanup status and preview remaining
 temporary files:
@@ -162,9 +132,6 @@ Add `--apply` to a `cleanup` command to delete the listed files. Cleanup errors
 are reported as `pending`; repeat the command to retry without rerunning
 computation. Active jobs are protected by execution locks.
 
-Ordinary `cleanup` retains reads needed for retry. To discard an incomplete sample's
-reads and temporary work, use
-[`record --exclude-failed`](../datasets/README.md#abandoning-incomplete-samples).
 For debugging, [retain intermediates](configuration.md#intermediate-storage) when
 preparing the run.
 
@@ -200,21 +167,11 @@ checked separately.
 
 ## TPM interpretation
 
-`expression/sequence_tpm.tsv.gz` contains exactly `species`, `sequence_id`, `tpm`.
-It is generated by `all` and `alignments`, streaming each selected sample's
-abundance table. `sequence_id` preserves the original `target_id`, matching the
-protein and OG alignment FASTA IDs. Every quantified target is retained, including
-multiple copies, zeros, and genes outside the mapped/aligned OG set. Original TPM
-strings are preserved without aggregation or renormalization. Missing targets
-remain absent; they are not converted to measured zeros. No wide copy is made.
-Sample/sequence pairs must be unique and TPM must be finite and nonnegative.
-Post hoc sample subsets include a matching compressed table when the source has one.
-
-OG long tables contain `species` (sample ID), `orthogroup`, and `tpm_sum` or `tpm`.
-Wide tables have one row per sample and one column per OG; missing combinations
-are zero. Run IDs are recorded once in `metadata/samples.tsv`, and remain in
-QC tables and internal per-run products. Each computational sample ID must
-identify exactly one run.
+The default output is `orthogroups/expression/tpm.tsv.zst` with columns
+`species` (sample ID), `orthogroup` and `tpm`. Original sums remain in the
+per-run tables. There are no combined wide matrices. Each aligned protein
+carries its original MinTx group TPM as a FASTA header tag. The optional
+`expression/sequence_tpm.tsv.gz` rule is available as an explicit target.
 
 - **`tpm_sum`** sums original gene TPM within each OG. Unmapped genes are omitted.
 - **`tpm`** divides each OG sum by the total TPM of genes assigned to OGs in that

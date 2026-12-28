@@ -3,5 +3,6 @@ channels:
   - bioconda
   - nodefaults
 dependencies:
-  - python=3.12
-  - orthologer=3.8.1
+  - python=3.13
+  - requests
+  - orthologer=3.9.2

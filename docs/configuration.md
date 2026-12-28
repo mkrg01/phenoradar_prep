@@ -29,9 +29,9 @@ settings. Use [resource overrides](running.md#resource-budgets) for job resource
 | `taxonomy_screen` | [Sequence-based taxonomy screening](taxonomy_screening.md); enabled by default with `method: angiosperms353` and run explicitly with `run_metadata.sh` |
 | `reuse_from` | Previous build/database path, list of paths, `auto`, or `null`; see [reuse](datasets.md#reusing-completed-databases) |
 | `rebuild_samples` | Sample IDs or run accessions to restart from assembly in a new build; default `[]` |
-| `genegalleon` | [Pinned software](datasets.md#pinned-genegalleon-source-and-sif) and assembly/quantification settings |
-| `busco.lineage` | BUSCO dataset; default `embryophyta_odb12` |
-| `busco.cache_dir` | Shared reference directory; default `resources/busco`; `null` disables sharing |
+| `mintx` | [Read sources, software, read limit and pre-mapping threshold](mintx.md) |
+| `busco.lineage` | MinTx marker dataset, default `embryophyta_odb12` |
+| `busco.cache_dir` | Shared MinTx index directory, default `resources/mintx` |
 | `taxonomy.cache_dir` | Shared ETE/NCBI database; default `resources/taxonomy`; existing snapshots are reused |
 | `taxonomy.database` | Explicit SQLite snapshot for classification; use the snapshot recorded by metadata selection |
 | `taxonomy.missing_taxid` | `exclude` (default) omits unresolved TaxIDs before sample jobs; `error` stops, `null` disables this check |
@@ -54,24 +54,19 @@ processed with that reference are reused; the others are mapped automatically.
 
 See [OrthoDB update examples](datasets.md#update-orthodb-for-all-samples).
 
-### Shared BUSCO references
+### Shared marker references
 
-Builds download each lineage once to `resources/busco/<lineage>/` and
-share it read-only across samples. Sharing requires Apptainer; for Docker or
-SingularityCE, set both `busco.cache_dir` and `taxonomy.cache_dir` to `null`.
-
-References are reused without automatic updates and checked for changes.
-Keep the cache while processing or resuming builds. To download a different
-snapshot, choose a new `busco.cache_dir` in a new build; use `rebuild_samples`
-to recompute completed samples.
+The MinTx index is prepared before sample jobs. Set `busco.directory` to
+an unpacked lineage for offline setup. Pin `busco.source_sha256` to require a
+specific dataset digest. Changing `odb.version` does not change this lineage.
+Orthologer 3.9.2 accepts a major release such as `v13` when that mapper
+reference and clade are available. The default remains `v12`.
 
 ### Shared taxonomy database
 
-Builds prepare one ETE/NCBI database under `resources/taxonomy/ete/` and
-share it read-only across samples. This requires Apptainer; set
-`taxonomy.cache_dir: null` to use per-sample downloads. The snapshot is verified
-and reused without automatic updates. Keep it available while processing or
-resuming samples; choose a new cache directory for a different snapshot.
+Host ETE prepares a shared NCBI snapshot under `resources/taxonomy/ete/`.
+Set `taxonomy.database` to use an existing SQLite snapshot. Keep it unchanged
+while resuming builds.
 
 ## Analysis settings
 
@@ -81,7 +76,7 @@ resuming samples; choose a new cache directory for a different snapshot.
 | `inputs.species_trait`, `trait` | Trait table and column; set the path to `null` when unused |
 | `inputs.species_list` | Restrict to listed species/sample IDs; `null` disables filtering |
 | `exclude_species` | Omit biological species IDs (all their samples) or exact sample IDs |
-| `selection.busco_threshold` | Minimum complete BUSCO fraction per sample; default `0.5` |
+| `selection.completeness_threshold` | Minimum MinTx complete marker fraction per sample; default `0.5` |
 | `inputs.fossil_calibration_map` | Optional reviewed AngioCal fossil-to-tip mapping |
 | `phylogeny.dating.calibration_source` | `angiocal` (default) or `timetree` for [tree dating](dating.md) |
 | `execution` | Job resources and total limits for this analysis |
@@ -92,9 +87,9 @@ Set unused input paths to `null` and disable branches that require those inputs.
 ## Intermediate storage
 
 Both build and analysis configs use `storage.keep_intermediates: false` by
-default, enabling [cleanup](outputs.md#storage-cleanup). GeneGalleon computation scratch
+default, enabling [cleanup](outputs.md#storage-cleanup). MinTx scratch
 is removed after successful and failed sample jobs; unfinished samples retain
-their restart data. Completed samples also retire [unneeded work](outputs.md#storage-cleanup).
+verified CDS and TPM checkpoints.
 Set it to `true` before preparing a run to retain intermediates for debugging.
 
 The following policies apply to both schedulers:

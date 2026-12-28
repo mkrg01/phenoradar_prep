@@ -39,7 +39,7 @@ PHENOTYPED_PHYLOGENY = PHYLOGENY_BRANCHES["phenotyped"]
 SAFE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*\Z")
 BUNDLES = {
     "odb": [f"{ORTHOGROUP_MAPPING}/snapshot.json"],
-    "tpm": [f"{ORTHOGROUP_EXPRESSION}/{n}.tsv" for n in ["tpm", "tpm_wide", "tpm_sum", "tpm_sum_wide", "mapping_qc"]],
+    "tpm": [f"{ORTHOGROUP_EXPRESSION}/{n}.tsv" for n in ["tpm", "mapping_qc"]],
     "alignments": [f"{ORTHOGROUP_ALIGNMENTS}/provenance.json"],
     "sequence_expression": [SEQUENCE_EXPRESSION],
     "kegg": [f"kegg/{n}.tsv" for n in ["genes", "gene_kos", "ko_tpm_sum", "ko_tpm_sum_wide", "ko_support", "mapping_qc"]],
@@ -165,7 +165,7 @@ def discover(source, traits=None, defer_derived=False):
             else: files.add(path)
     if sections["alignments"]["status"] == "absent":
         unfinished = [p for p in (source / ORTHOGROUP_ALIGNMENTS).glob('*.faa*')
-                      if p.name.endswith(('.faa', '.faa.gz'))]
+                      if p.name.endswith(('.faa', '.faa.gz', '.faa.zst'))]
         if unfinished:
             sections["alignments"]["status"] = "incomplete"
             files.update(unfinished)

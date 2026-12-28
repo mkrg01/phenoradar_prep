@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check native Orthologer FASTA import before scheduling mapping chunks."""
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -40,7 +41,7 @@ def check(command="ODB-mapper", prefix="", version="v12", work_dir=None):
         # Keep the probe offline; actual reference setup/mapping use their own env.
         api = work / "api" / version
         api.mkdir(parents=True)
-        (api / "orthodb_release_id").write_text(version + ".0\n")
+        (api / "orthodb_release_id").write_text(json.dumps(version + ".0") + "\n")
         env["ODBAPI_URL_BASE"] = (work / "api").as_uri()
         fasta = work / "input.faa"
         fasta.write_text(PROTEIN)

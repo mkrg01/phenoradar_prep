@@ -37,7 +37,10 @@ def database_from_stages(root, store, items, name='source', reference_sha256=Non
             'cds': ref['cds'], 'busco': busco['full'], 'abundance': quant['abundance'],
             'protein': record(protein), 'translation': record(translation)}
         from sample_processing import native_processing
-        products[species]['processing'] = native_processing(stages)
+        from sample_processing import generating_conditions
+        import yaml
+        cfg = yaml.safe_load((root / 'config/build.yaml').read_text())
+        products[species]['processing'] = native_processing(stages) or generating_conditions({'config':cfg})
     mapping = make_mapping(build / 'mapping/snapshot.json', genes, pairs)
     snapshot = load_tables(mapping)
     entries = {s: dict(e, protein_sha256=products[s]['protein']['sha256'], reference_sha256=reference_sha256,
@@ -75,7 +78,7 @@ def database_from_stages(root, store, items, name='source', reference_sha256=Non
         aggregate(samples, run, mapping, expression, qc)
         product.update(expression=record(expression), expression_qc=record(qc))
         product['phenoradar_prep_version'] = json.loads(qc.read_text()).get('phenoradar_prep_version', 'unknown')
-    data = {'schema_version': 5, 'kind': 'completed_build', 'build_id': name, 'created_at': 'fixture',
+    data = {'schema_version': 6, 'kind': 'completed_build', 'build_id': name, 'created_at': 'fixture',
             'input': str(input_root), 'fields': list(rows[0]), 'translation': {'table': 1},
             'lineage': 'embryophyta_odb12', 'odb': {'version': version, 'node': node},
             'mapping': record(mapping), 'products': products, 'files': files, 'excluded_runs': [],

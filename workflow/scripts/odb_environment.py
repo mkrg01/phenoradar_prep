@@ -10,7 +10,8 @@ def odb_environment(prefix, version):
     env = os.environ.copy()
     # ODB exports API/work variables. Do not inherit another project's settings.
     for key in list(env):
-        if key.startswith("ODBAPI_") or key in {"ODBMAPPER_WORK", "MAP_ORTHODB_DATA", "DBI_DOWNLOAD"}:
+        if key.startswith("ODBAPI_") or key in {
+                "ODBMAPPER_WORK", "ODBMAPPER_WORK_BASE", "MAP_ORTHODB_DATA", "MAP_ORTHODB_DATA_BASE", "DBI_DOWNLOAD"}:
             env.pop(key)
     env["ODBAPI_URL_VERSION"] = version
     if prefix:

@@ -54,8 +54,10 @@ def settings(root, config, build=None):
                            version=completed['odb']['version'])
     resolved['build_manifest'] = str(source)
     validate_keys(resolved); validate_analysis(resolved)
-    threshold = resolved['selection']['busco_threshold']
-    if type(threshold) not in (int,float) or not 0 <= threshold <= 1: raise ValueError('selection.busco_threshold must be between 0 and 1')
+    threshold = resolved['selection']['completeness_threshold']
+    if type(threshold) not in (int,float) or not 0 <= threshold <= 1: raise ValueError('selection.completeness_threshold must be between 0 and 1')
+    if threshold < completed.get('completeness_threshold', 0) and completed.get('screened'):
+        raise ValueError('lower the build completeness_threshold and reuse the database to map screened samples')
     names = set(completed['products'])
     requested = names
     sample_rows = [dict(p['row'], species=name) for name, p in completed['products'].items()]
@@ -77,7 +79,7 @@ def settings(root, config, build=None):
     for name, product in sorted(completed['products'].items()):
         counts = product['counts']
         fraction = (counts['busco_cds_single'] + counts['busco_cds_duplicated']) / counts['busco_cds_total']
-        reason = 'exclude_species' if name in exclusions else 'outside_species_list' if name not in requested else 'below_busco_threshold' if fraction < threshold else ''
+        reason = 'exclude_species' if name in exclusions else 'outside_species_list' if name not in requested else 'below_completeness_threshold' if fraction < threshold else ''
         report.append({'species':name, 'selected':not bool(reason), 'reason':reason, 'busco_complete_fraction':fraction})
     if not any(r['selected'] for r in report): raise ValueError('no species passed analysis selection')
     for key,value in inputs.items():

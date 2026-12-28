@@ -6,7 +6,7 @@
 [Reuse](#reusing-completed-databases) · [Reprocess samples](#reprocess-selected-samples) ·
 [Update OrthoDB](#update-orthodb-for-all-samples)
 
-A **build** produces a reusable sample database: assembly, BUSCO, quantification,
+A **build** produces a reusable sample database: assembly, marker assessment, quantification,
 OrthoDB mapping, and OG expression. An **analysis** uses that database with its
 own sample selection, traits, and optional analyses.
 
@@ -42,29 +42,15 @@ copied into `provenance/`.
 An unreadable reference or an empty selected set stops the build. Plans show cached
 decisions, or report taxonomy eligibility as pending without downloading a reference.
 
-The completed database is `results/{build_name}/database/`. Builds record BUSCO
-scores for every sample; filtering belongs to the analysis.
+The completed database is `results/{build_name}/database/`. See
+`qc/completeness.tsv` for the result of the pre-mapping screen.
 
 ### Sample processing
 
-Each run is assembled and quantified separately. With the supplied GeneGalleon
-source and settings:
-
-- AMALGKIT retrieves reads and normally applies fastp with a minimum retained
-  read length of 25 nt. A fallback can recover original public FASTQs directly
-  without fastp. Samples record their acquisition method and
-  fastp status in `database/sample_processing.tsv`, with stage-specific records
-  retained in the database manifest. The worker log also identifies this route,
-  and `getfastq_completion.json` records `read_source: public-original` in the
-  retained or archived native diagnostics.
-- rnaSPAdes assembles the reads. Inputs above 30 Gbp are subsampled to about
-  30 Gbp with seed `11`.
-- cdskit searches all six frames, preferring complete ORFs to partial candidates.
-  Identical CDSs are collapsed, incomplete codons are padded, and one longest
-  CDS is kept per rnaSPAdes gene group.
-- BUSCO assesses the representative CDS set in transcriptome mode using
-  `busco.lineage`. The analysis threshold defaults to 50% complete BUSCOs,
-  counting single-copy and duplicated hits.
+[MinTx](mintx.md) assembles each run separately, selects representatives
+and estimates group TPM. cdskit extracts and pads the longest ORFs. MinTx
+estimates completeness on that CDS set. Only samples meeting the configured
+threshold proceed to translation and orthogroup mapping.
 
 The [Kew/OrthoDB screen](taxonomy_screening.md) is a
 separate step after sample processing. Reused samples keep their recorded
@@ -212,15 +198,15 @@ Set `reuse_from` in [config/build.yaml](../config/build.yaml):
 | --- | --- |
 | `results/previous_build/database` | Sample processing, translated proteins, mapping, and OG expression |
 | `results/previous_build/build.json` | Registered sample processing checkpoints |
-| `auto` | Sample processing checkpoints discovered under `results/` |
+| `auto` | Compatible databases and checkpoints under `results/` |
 | `null` | Process all samples from scratch |
 
 A list of paths is also accepted. Reuse requires matching sample identities and
-scientific settings. Assembly, BUSCO, and quantification form one sample unit:
+scientific settings. Assembly, marker assessment, and quantification form one sample unit:
 
 | Sample state | Behavior in a new build |
 | --- | --- |
-| Complete | Reuse across GeneGalleon releases; retain the generating version |
+| Complete | Reuse matching MinTx products and keep the original version |
 | Incomplete, same software | Resume verified checkpoints |
 | Incomplete, updated software | Restart from assembly |
 
@@ -260,7 +246,7 @@ recorded OrthoDB version is checked automatically:
 | Different release or clade | Redo mapping and OG expression |
 | No mapping yet | Run mapping and OG expression |
 
-Compatible assembly, BUSCO, quantification, and translated proteins are reused.
+Compatible assembly, marker assessment, quantification, and translated proteins are reused.
 Example for OrthoDB v12:
 
 ```yaml
@@ -289,7 +275,7 @@ updated OGs. See [reference storage and checks](references.md#preparing-and-veri
 
 The database includes `database/sample_processing.tsv`: one row per sample with
 generating versions, methods, read acquisition and fastp status, references,
-and BUSCO completeness.
+and MinTx completeness.
 To export it to a separate directory without rerunning analyses:
 
 ```bash
@@ -312,24 +298,3 @@ Copy the entire **`database/` directory** into the destination project, for exam
 Both the build directory and its `database/` path are accepted. Original reads
 and working caches are unnecessary; the destination supplies analysis settings,
 traits, software, and reference resources.
-
-## Pinned GeneGalleon source and SIF
-
-Build preparation fetches GeneGalleon when sample processing needs it. To download
-in advance:
-
-```bash
-./run_build.sh fetch-software
-```
-
-`version` and `revision` pin the mounted workflow source; `image_uri` pins the
-runtime by OCI SHA256 digest. Image labels and file checksums are recorded in
-receipts. Downloads are cached under `resources/software/genegalleon/`;
-`repository` and `image` select local copies.
-
-The workflow source and runtime image are pinned separately. Upstream updates
-take effect only after these pins are deliberately changed for a new build.
-Report tool versions from the image used for the sample; assembly tools and
-downstream analysis tools can use different versions. The image's GeneGalleon
-label identifies its build, while `version` identifies the mounted workflow
-source. Reused samples retain their original versions and settings.

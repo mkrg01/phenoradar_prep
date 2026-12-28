@@ -31,8 +31,6 @@ def run(path, *, apply=False):
         with sample_guard(path, manifest, item, native=True):
             receipt = path / 'jobs/status' / f"{item['species']}.sample.json"
             job = json.loads(receipt.read_text()) if receipt.is_file() else {}
-            # Observations omit wrapper failures such as the mandatory versions
-            # command. Legacy receipts without a wrapper exit must be retained.
             if (manifest['config'].get('storage', {}).get('keep_intermediates', False)
                     or job.get('state') not in {'complete', 'reused'} or job.get('native_exit_code') != 0):
                 row['reason'] = 'debug retention, incomplete native evidence, or failed native attempt'

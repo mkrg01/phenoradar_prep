@@ -183,7 +183,7 @@ def test_completed_bundle_preserves_dates_and_latest_can_be_repaired(versioned_d
     # The latest alias must not duplicate automatic reuse sources.
     cfg = yaml.safe_load((root / 'config/build.yaml').read_text()); cfg['reuse_from'] = 'auto'
     (root / 'config/build.yaml').write_text(yaml.safe_dump(cfg))
-    assert dataset.plan(root, root / 'config/build.yaml')[0]['reuse_from'] == [str(build / 'build.json')]
+    assert dataset.plan(root, root / 'config/build.yaml')[0]['reuse_from'] == [str(build / 'database/manifest.json')]
 
 
 def test_latest_does_not_regress_when_an_older_build_finishes_later(versioned_database, monkeypatch):

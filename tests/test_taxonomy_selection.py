@@ -10,7 +10,7 @@ from common import read_tsv
 from dataset import load, materialize, plan, prepare, submit
 from dataset_assets import ProductIntegrityError
 from taxonomy_selection import apply, classify, ensure
-from test_datasets import dataset_project, fake_genegalleon, imported
+from test_datasets import dataset_project, fake_mintx, imported
 
 
 def policy(root, value='exclude'):
@@ -73,7 +73,7 @@ def test_frozen_selection_covers_reused_samples_and_mapping(dataset_project):
 
 def test_array_indices_and_worker_use_the_same_filtered_order(dataset_project):
     root = dataset_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     config = policy(root)
     remove(root, 42)
     build = prepare(root, 'array', config, defer=True)
@@ -137,7 +137,7 @@ def test_bad_database_is_an_error_not_an_exclusion(dataset_project, problem):
 def test_all_excluded_or_strict_policy_stops_before_dispatch(dataset_project, value):
     root = dataset_project
     config = policy(root, value)
-    fake_genegalleon(root)
+    fake_mintx(root)
     remove(root, 42,43,44)
     build = prepare(root, 'empty', config, defer=True)
     with pytest.raises(ValueError, match='all candidate|taxids absent'):

@@ -52,8 +52,8 @@ def software_provenance(entry):
     indexed = cache.document(path, kind, before, entry['sha256']) if cache is not None else None
     if indexed is None:
         build = json.loads(path.read_text())
-        gg = build.get('config', {}).get('genegalleon', {})
-        indexed = {'pins': {k: gg.get(k) for k in ('image_uri', 'version', 'revision')},
+        mintx = build.get('config', {}).get('mintx', {})
+        indexed = {'pins': {k: mintx.get(k) for k in ('version',)},
                    'config': build.get('config'),
                    'software_lock': build.get('software_lock')}
         if before != stat_identity(path):
@@ -63,13 +63,21 @@ def software_provenance(entry):
     return indexed
 
 
-def normalize(root, value):
+def normalize(root, value, config=None):
     if value is None:
         return []
     if value == 'auto':
         # Resolve discovery now; preparation records these sources and snapshots
         # products locally, so an existing build never changes its reuse inputs.
-        value = [str(p) for p in sorted(Path(root, 'results').glob('*/build.json'))]
+        from sample_processing import scientific_conditions
+        value = []
+        for p in sorted(Path(root, 'results').glob('*/build.json')):
+            saved = json.loads(p.read_text()).get('config', {})
+            if 'mintx' not in saved:
+                continue
+            if config is not None and scientific_conditions(saved) != scientific_conditions(config):
+                continue
+            value.append(str(p.parent if (p.parent / 'completed.json').is_file() else p))
     paths = [value] if isinstance(value, str) else value
     if not isinstance(paths, list) or any(not isinstance(p, str) or not p.strip() for p in paths):
         raise ValueError('reuse_from must be null, auto, a build/database path, or a list of paths')
@@ -108,13 +116,8 @@ def validate_conditions(item, product, database, cfg):
     from sample_processing import scientific_conditions
     processing = product.get('processing') or {}
     compatibility = processing.get('compatibility')
-    if compatibility is not None:
-        if compatibility != scientific_conditions(cfg):
-            raise ValueError(f'assembly settings differ from reuse_from product: {name}; use reuse_from: null for a fresh build')
-    else:
-        for stage, condition in product.get('conditions', {}).items():
-            if condition and condition != cfg['conditions'].get(stage):
-                raise ValueError(f'{stage} settings differ from reuse_from product: {name}; use reuse_from: null for a fresh build')
+    if compatibility != scientific_conditions(cfg) or not compatibility:
+        raise ValueError(f'incompatible MinTx product for {name}, rebuild from reads')
 
 
 def validate_product(item, product, database, tables, cfg, verify_files=True, mapping_root=None,
@@ -219,7 +222,7 @@ def select(paths, items, cfg, verify_files=True, rebuilds=None):
         if str(provenance) in inventory:
             build = software_provenance(inventory[str(provenance)])
             source_config = build.get('config')
-            if all(value == cfg['genegalleon'].get(k) for k, value in build['pins'].items()):
+            if all(value == cfg['mintx'].get(k) for k, value in build['pins'].items()):
                 software_lock = build['software_lock']
         tables = snapshots.get(path)
         mapping_root = Path(data['mapping']['path']).parent.resolve()
@@ -285,7 +288,24 @@ def select(paths, items, cfg, verify_files=True, rebuilds=None):
                 selected.pop(name, None)
         if cache and json_documents != (indexed or {}):
             cache.remember_document(path, json_index_kind, source['stat'], source['sha256'], json_documents)
-    from build_stage_reuse import select as select_stages
+    from build_stage_reuse import merge, select as select_stages
+    from sample_processing import native_processing, scientific_conditions
+    for path, database in databases.items():
+        for name, old in database.get('screened', {}).items():
+            if name not in wanted or name in errors:
+                continue
+            if any(old['row'].get(k, '') != wanted[name]['row'].get(k, '') for k in SAMPLE_FIELDS):
+                continue
+            stages = old['products']
+            processing = native_processing(stages)
+            if not processing or processing.get('compatibility') != scientific_conditions(cfg):
+                continue
+            if wanted[name]['row'].get('reference_id') not in ('', None, stages['reference']['reference_id']):
+                continue
+            for stage, field in [('reference', 'cds'), ('quant', 'abundance'), ('busco', 'full')]:
+                product_file(stages[stage][field], verify_files)
+            merge(selected, name, dict(kind='stages', products=stages, row=old['row'],
+                                       source=database_sources[path], processing=processing))
     select_stages(stage_paths, items, cfg, selected, errors, sources,
                   verify_files=verify_files, rebuilds=rebuilds)
     if rebuilds is not None:

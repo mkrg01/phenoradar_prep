@@ -16,17 +16,28 @@ conda env create -n phenoradar_prep -f environment.yaml
 conda activate phenoradar_prep
 ```
 
-The launchers use the active environment and do not activate it automatically.
-Analysis tools run inside the workflow container. Use a published release and
-prepare the image matching [VERSION](../VERSION):
+[Install MinTx](mintx.md) in this environment. For optional metadata
+selection, install AMALGKIT using `python -m pip install "amalgkit @ https://codeload.github.com/kfuku52/amalgkit/tar.gz/ccd5e050e1a2d1ea10593fc34f90f9fe3c23431b"`.
+A separate [metadata environment](../datasets/environment.yaml) is also available.
+
+Mapping and analysis require a matching workflow image. For an unpublished
+development checkout, build the image on a Linux x86-64 machine with Docker
+and Apptainer, then put the SIF on shared storage.
+
+```bash
+python workflow/scripts/generate_container.py
+docker build -t phenoradar-prep:dev .
+apptainer build phenoradar-dev.sif docker-daemon://phenoradar-prep:dev
+export PHENORADAR_DEV_SIF="$PWD/phenoradar-dev.sif"
+```
+
+Use the same environment and SIF for every submission. Rebuild after modifying
+a workflow environment. For a published release, leave `PHENORADAR_DEV_SIF`
+unset. This command checks a local image or fetches the matching release.
 
 ```bash
 ./run_pipeline.sh --prepare-container --cores 1 --resources mem_gb=16
 ```
-
-Prepare the image before the first mapping or analysis job, after changing
-releases, or when the image cache has been cleared. GeneGalleon uses
-[separate software](datasets.md#pinned-genegalleon-source-and-sif).
 
 The first OCI-to-SIF conversion needs more memory than running an existing
 image. Allocate at least 20 GB in Slurm to leave room for the launcher's 4 GB
@@ -42,7 +53,7 @@ require sufficiently strict administrator `mksquashfs procs` and
 
 If the runtime is installed outside PATH, set `PHENORADAR_CONTAINER_RUNTIME`
 to its absolute executable path. The launchers use that installation's
-`singularity` compatibility command for Snakemake and GeneGalleon. The build
+`singularity` compatibility command for Snakemake. The build
 and analysis submit launchers check runtime availability before submitting.
 For example, on NIG with the installed Apptainer 1.4.5 (adjust the path for
 your system):
@@ -85,12 +96,6 @@ qsub -cwd -V -S /bin/bash -pe def_slot 4 -l s_vmem=8G,mem_req=8G,h_rt=10800 \
   run_pipeline.sh --prepare-container --set-threads prepare_container=4 \
   --set-resources prepare_container:mem_mb=16000
 ```
-
-The pinned GeneGalleon image can also be prepared on a compute node with
-`./run_build.sh fetch-software --config datasets/angiosperm_leaf/build.yaml`.
-Use the same host environment and runtime selection when submitting metadata,
-build and analysis jobs. Both images use their existing caches on subsequent
-runs. This procedure needs neither sudo nor a locally built Docker image.
 
 Continue with [building a database and running analyses](datasets.md). For a saved
 run, use its original release and [resume from the saved path](datasets.md#failure-and-recovery-behavior).
@@ -197,8 +202,8 @@ workers, the controller's allocation is subtracted first; queued workers also
 occupy budget. A job that cannot fit fails with an error rather than receiving
 fewer resources.
 
-`per_job_resources.sample` sizes the entire assembly/BUSCO/quantification job.
-The supplied config requests 4 CPUs, 128 GB, and 16 days per sample; the allocation
+`per_job_resources.sample` sizes the entire MinTx assembly, quantification and marker assessment job.
+The supplied config requests 1 CPU, 16 GB, and 16 days per sample; the allocation
 remains reserved throughout processing.
 
 Samples run as array tasks, split into sequential batches to fit the scheduler's
@@ -245,9 +250,7 @@ To change resources for an existing run:
 Only the supplied `execution` settings change; scientific settings stay frozen.
 Partial resource files may contain just the changed limits or job entries.
 
-GeneGalleon derives its tool limits from the actual allocation. Worker logs
-show the allocation and tool budgets; retry resource overrides also change the
-assembler's limits.
+MinTx uses the CPU allocation of the sample job.
 
 Captus taxonomy screening requires a temporary directory whose resolved path
 contains no `__`, including parent directories. Generated task names use UUIDs

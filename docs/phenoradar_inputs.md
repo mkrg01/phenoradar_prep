@@ -12,10 +12,10 @@ Paths are relative to the analysis directory.
 | Input | Path |
 | --- | --- |
 | Traits, taxonomy, and available pair/block IDs | `metadata/species_metadata.tsv` |
-| OG expression | `orthogroups/expression/tpm.tsv.gz` or `orthogroups/expression/tpm_sum.tsv.gz` |
+| OG expression | `orthogroups/expression/tpm.tsv.zst` |
 | KO expression | `kegg/ko_tpm_sum.tsv.gz` |
-| Trimmed OG alignments | `orthogroups/alignments/*.faa.gz` |
-| Original per-sequence TPM | `expression/sequence_tpm.tsv.gz` |
+| Trimmed OG alignments | `orthogroups/alignments/*.faa.zst` |
+| Per-copy weights | `tpm=` in each FASTA header |
 | Species tree | `phylogeny/<tree>/species_tree.nwk` |
 | Dated tree, when enabled | `phylogeny/<tree>/dating/species_tree.dated.nwk` |
 
@@ -23,8 +23,9 @@ The `all` target creates the PhenoRadar metadata after the enabled contrast
 branches finish. `species` identifies a sample in PhenoRadar inputs and in tree
 tips. Keep repeated samples of a species in the same validation group.
 
-PhenoRadar accepts plain and gzip-compressed expression tables, sequence TPM,
-and alignment FASTA files. The workflow writes these large outputs as gzip files.
+This development layout requires Zstandard support in the downstream
+reader. The `species` column is the analysis sample ID, including the run
+accession. Use this key for all joins.
 
 ## Names for the Rust workflow
 
@@ -92,14 +93,13 @@ input and output checksums.
 ```yaml
 data:
   metadata_path: results/leaf/downstream/c4/metadata/species_metadata.tsv
-  tpm_path: results/leaf/downstream/c4/orthogroups/expression/tpm.tsv.gz
+  tpm_path: results/leaf/downstream/c4/orthogroups/expression/tpm.tsv.zst
   species_col: species
   feature_col: orthogroup
   value_col: tpm
 ```
 
-OG `tpm` is rescaled over genes assigned to OGs. To use the original gene TPM
-sums, choose `tpm_sum.tsv.gz` and set `value_col: tpm_sum`. For KO expression,
+OG `tpm` is rescaled over genes assigned to OGs. For KO expression,
 use `kegg/ko_tpm_sum.tsv.gz`, `feature_col: ko`, and `value_col: tpm_sum`.
 KO values sum renormalized OG `tpm`, using all OG-assigned sequences as the
 normalization basis.
@@ -119,17 +119,18 @@ data:
   feature_mode: amino_acid
   metadata_path: results/leaf/downstream/c4/metadata/species_metadata.tsv
   alignment_dir: results/leaf/downstream/c4/orthogroups/alignments
-  sequence_tpm_path: results/leaf/downstream/c4/expression/sequence_tpm.tsv.gz
 preprocess:
   amino_acid:
     aggregation: tpm_weighted_frequency
 ```
 
-TPM weighting joins on sample ID and exact FASTA sequence ID. Every imported
-alignment record needs one matching TPM, including measured zeros. The
-[PhenoRadar amino acid guide](https://github.com/mkrg01/phenoradar/blob/main/docs/amino-acid.md)
-covers other aggregation modes and combining amino acid features with OG
-expression.
+These files require a reader that supports Zstandard streams and FASTA
+headers like `>Plant_one_DRR123_g42 tpm=0.125`. Split the header at the
+first whitespace to obtain the sequence ID. The tag holds original MinTx
+group TPM for this copy. Preserve zeros and reject missing, duplicate,
+negative or nonfinite values for weighted aggregation. See
+`run.json` → `phenoradar_inputs` for the layout version and path conventions.
+The Rust reader is developed separately.
 
 ## Validation groups
 

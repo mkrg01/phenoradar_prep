@@ -31,7 +31,7 @@ def test_materialize_reuses_verified_bytes_and_records_final_paths(tmp_path, mon
                 'busco': {'full': entries[2], 'counts': dict.fromkeys(assets.COUNTS, 1)}}
     item = {'species': 'Plant_A', 'row': {'species': 'Plant_A', 'run': 'A1'}}
     target = tmp_path / 'input'
-    manifest = {'items': [item], 'analysis': {'input_root': str(target)}, 'fields': ['species', 'run']}
+    manifest = {'config': {'mintx': {'completeness_threshold': 0}}, 'items': [item], 'analysis': {'input_root': str(target)}, 'fields': ['species', 'run']}
     monkeypatch.setattr(dataset, 'load', lambda *args, **kwargs: manifest)
     monkeypatch.setattr(dataset, 'item_products', lambda *args: products)
     identities = {tuple(entry['stat'][:2]) for entry in entries}

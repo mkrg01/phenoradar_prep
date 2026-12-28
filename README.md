@@ -1,10 +1,16 @@
 # phenoradar_prep
 
 Build cross-species RNA-seq datasets for [PhenoRadar](https://github.com/mkrg01/phenoradar).
-The workflow assembles transcriptomes, quantifies gene expression, and stores
+The workflow uses [MinTx](docs/mintx.md) to assemble transcriptomes and quantify representative groups. It stores
 orthogroup expression in a reusable database. It can then use that database
 to generate protein alignments, KEGG annotations, species trees, divergence-time
 estimates, contrasting sister-clade pairs, and phylogenetic blocks.
+
+## Development branch
+
+Version 0.9.0 uses a new database schema. Start a fresh MinTx build and use a
+[matching development image](docs/running.md#installation-and-normal-execution).
+See the [PhenoRadar input changes](docs/phenoradar_inputs.md).
 
 ## Quick start
 

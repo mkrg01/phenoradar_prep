@@ -42,7 +42,7 @@ def test_analysis_species_list_is_enabled_by_input_path(dataset_project, mode):
     assert set(requested) == expected
     assert {r['species'] for r in report if r['selected']} == expected - {'Gamma_plant_G1'}
     reasons = {r['species']: r['reason'] for r in report}
-    assert reasons['Gamma_plant_G1'] == 'below_busco_threshold'
+    assert reasons['Gamma_plant_G1'] == 'below_completeness_threshold'
     assert reasons['Alpha_plant_A1'] == ('outside_species_list' if enabled else '')
 
     run = analysis.prepare(root, mode, config, build)
@@ -93,11 +93,11 @@ def test_new_native_products_reject_changed_biological_conditions(dataset_projec
     frozen = dataset.load(build)
     source = database_from_stages(root, frozen['config']['store'], frozen['items'], 'conditions_source')
     cfg = yaml.safe_load(config.read_text()); cfg['reuse_from'] = str(source)
-    cfg['genegalleon']['settings']['assembly_method'] = 'Trinity'
+    cfg['mintx']['max_reads'] = 1000
     config.write_text(yaml.safe_dump(cfg))
     state = dataset.plan(root,config,'input/new.tsv')[-1][0]
     assert state['assembly'] == 'conflict'
-    assert 'assembly settings differ' in state['reason']
+    assert 'incompatible MinTx product' in state['reason']
 
 
 def test_complete_build_multiple_analyses_and_species_updates(dataset_project,fake_odb,frozen_reference,command_environment,monkeypatch):
@@ -138,7 +138,7 @@ def test_complete_build_multiple_analyses_and_species_updates(dataset_project,fa
     cfg['phylogeny']['trees'] = []; cfg['phylogeny']['contrast_pairs']['enabled'] = False
     config = root/'analysis.local.yaml'
     for name,threshold,expected in [('loose',0.5,{'Alpha_plant_A1','Beta_sp-X_B1'}),('strict',0.7,{'Alpha_plant_A1'})]:
-        cfg['selection']['busco_threshold'] = threshold
+        cfg['selection']['completeness_threshold'] = threshold
         config.write_text(yaml.safe_dump(cfg))
         run = analysis.prepare(root,name,config,build)
         execute(run,'all')
@@ -146,17 +146,11 @@ def test_complete_build_multiple_analyses_and_species_updates(dataset_project,fa
         assert run == build/'downstream'/name
         output = run
         assert 'tpm' not in analysis.load(run)['pipeline']
-        assert load_complete(build)['tpm'] == {'multimap': 'error'}
+        assert load_complete(build)['tpm'] == {'multimap': 'error', 'representative': 'group'}
         assert (output/'orthogroups/expression/runs/A1.tsv.gz').samefile(build/'database/expression/runs/A1.tsv.gz')
-        assert {r['species'] for r in read_tsv(output/'orthogroups/expression/tpm.tsv.gz')} == expected
-        sequence_rows = read_tsv(output/'expression/sequence_tpm.tsv.gz')
-        assert list(sequence_rows[0]) == ['species', 'sequence_id', 'tpm']
-        assert {r['species'] for r in sequence_rows} == expected
-        for sample in read_tsv(output/'metadata/samples.tsv'):
-            original_abundance = read_tsv(sample['abundance'])
-            assert [r for r in sequence_rows if r['species'] == sample['species']] == [
-                dict(species=sample['species'], sequence_id=r['target_id'], tpm=r['tpm'])
-                for r in original_abundance]
+        assert {r['species'] for r in read_tsv(output/'orthogroups/expression/tpm.tsv.zst')} == expected
+        assert not (output/'expression/sequence_tpm.tsv.gz').exists()
+        assert not list((output/'orthogroups/expression').glob('*wide*'))
         assert not (output/'phenoradar_inputs').exists()
         # Expression-only downstream runs do not even stage proteins or mappings.
         assert not (output/'orthogroups/mapping').exists()
@@ -194,7 +188,7 @@ def test_complete_build_multiple_analyses_and_species_updates(dataset_project,fa
         if name == 'removed':
             subset = analysis.prepare(root,'without_excluded',config,updated)
             execute(subset,'all'); analysis.validate_outputs(subset, analysis.load(subset))
-            assert {r['species'] for r in read_tsv(subset/'orthogroups/expression/tpm.tsv.gz')} == {'Alpha_plant_A1'}
+            assert {r['species'] for r in read_tsv(subset/'orthogroups/expression/tpm.tsv.zst')} == {'Alpha_plant_A1'}
             assert not events.exists()
         assert (updated/'database/expression/runs/A1.tsv.gz').samefile(build/'database/expression/runs/A1.tsv.gz')
         assert analysis.prepare(root,'loose',config,updated) == updated/'downstream/loose'

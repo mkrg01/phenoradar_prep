@@ -241,7 +241,7 @@ def test_aggregation_ambiguity_and_run_preservation(tiny_inputs, tmp_path):
     selected = read_tsv(meta / "samples.tsv")
     write_tsv(meta / "samples.tsv", list(selected[0]), [row for row in selected if row["run"] != "A2"])
     merge_tpm(meta / "samples.tsv", runs, tmp_path / "final")
-    assert [r["species"] for r in read_tsv(tmp_path / "final/tpm_wide.tsv")] == ["Alpha_plant", "Beta_sp-X"]
+    assert sorted({r["species"] for r in read_tsv(tmp_path / "final/tpm.tsv.zst")}) == ["Alpha_plant", "Beta_sp-X"]
     edit_mapping(database, pairs=lambda rows: rows + [('Alpha_plant_g1','OG3')])
     with pytest.raises(ValueError, match="multiple OGs"):
         aggregate(meta / "samples.tsv", "A1", database, runs / "x.tsv", runs / "x.json")
@@ -465,7 +465,7 @@ def test_snakemake_end_to_end_and_incremental_rerun(tiny_inputs, fake_odb, froze
     assert len(read_tsv(out / "metadata/species_metadata.tsv")) == 2
     manifest_dir = "incremental_plan" if reuse else "manifests"
     assert (out / "orthogroups/mapping" / manifest_dir / "chunks.json").is_file()
-    assert len(read_tsv(out / "orthogroups/expression/tpm_wide.tsv.gz")) == 2
+    assert len({r["species"] for r in read_tsv(out / "orthogroups/expression/tpm.tsv.zst")}) == 2
     events = tmp_path / "events.txt"
     assert (len(events.read_text().splitlines()) if events.exists() else 0) == (0 if reuse else 1)
     assert json.loads((out / "orthogroups/mapping/snapshot.json").read_text())["qc"]["duplicate_pairs_removed"] == 4
@@ -494,7 +494,7 @@ def test_snakemake_end_to_end_and_incremental_rerun(tiny_inputs, fake_odb, froze
     config["selection"] = {"species_list": True}
     configfile.write_text(yaml.safe_dump(config))
     execute()
-    assert [r["species"] for r in read_tsv(out / "orthogroups/expression/tpm_wide.tsv.gz")] == ["Beta_sp-X"]
+    assert {r["species"] for r in read_tsv(out / "orthogroups/expression/tpm.tsv.zst")} == {"Beta_sp-X"}
     assert json.loads((out / "metadata/selection.json").read_text())["requested_species"] == ["Beta_sp-X", "Gamma_plant"]
     assert (len(events.read_text().splitlines()) if events.exists() else 0) == (0 if reuse else 2)
     if reuse:

@@ -29,8 +29,6 @@ from dataset_assets import (COUNTS, SAFE, ProductIntegrityError, digest, identit
 
 STAGES = ("assembly", "busco", "quant")
 UNTIL = ("quant", "mapping", "database")
-FIXED_GENEGALLEON_SETTINGS = {"amalgkit_rrna_filter": "no", "amalgkit_contam_filter": "no"}
-MANAGED = {"mode_transcriptome_assembly", "kallisto_reference", "remove_amalgkit_fastq_after_completion", "delete_tmp_dir"} | FIXED_GENEGALLEON_SETTINGS.keys()
 
 
 def absolute(root, value):
@@ -53,7 +51,7 @@ def settings(root, config, analysis_config=None, name=None):
         raise ValueError("build does not accept analysis overrides; use run_analysis.sh")
     unknown = set(cfg) - {"name", "name_mode", "metadata", "metadata_provenance", "metadata_selection",
                           "taxonomy_screen", "reuse_from", "rebuild_samples", "translation", "busco",
-                          "taxonomy", "odb", "genegalleon", "slurm", "execution", "excluded_accessions", "storage"}
+                          "taxonomy", "odb", "mintx", "slurm", "execution", "excluded_accessions", "storage"}
     if unknown: raise ValueError(f"unknown build settings: {sorted(unknown)}; use config/build.yaml for build settings")
     if 'taxonomy_screen' in cfg:
         cfg['taxonomy_screen'] = taxonomy_screen_settings(cfg['taxonomy_screen'])
@@ -84,52 +82,32 @@ def settings(root, config, analysis_config=None, name=None):
     analysis["phylogeny"]["trees"] = []
     for key in ("contrast_pairs", "dating", "taxonomy_check"):
         analysis["phylogeny"][key]["enabled"] = False
-    analysis["selection"] = {"species_list": False, "busco_threshold": 0}
+    analysis["selection"] = {"species_list": False, "completeness_threshold": 0}
     analysis["exclude_species"] = []
     validate_keys(analysis); validate_analysis(analysis)
     cfg["storage"].setdefault("keep_intermediates", False)
     if type(analysis["translation"].get("table")) is not int or analysis["translation"]["table"] < 1:
         raise ValueError("translation.table must be a positive integer")
-    gg = cfg["genegalleon"]
-    validate_software(gg)
-    for key, value in gg.get("settings", {}).items():
-        if not re.fullmatch(r"[a-z][a-z0-9_]*", key) or key.startswith("run_") or key in MANAGED:
-            raise ValueError(f"managed/invalid GeneGalleon setting: {key}")
-        if not isinstance(value, (str, int, float, bool)):
-            raise ValueError(f"GeneGalleon setting must be scalar: {key}")
+    validate_software(cfg["mintx"], root)
     execution = execution_config(cfg)
     cfg.pop('execution', None)
     cfg['slurm'] = validate_slurm(execution)
     from database_reuse import normalize
-    cfg["reuse_from"] = normalize(root, cfg.get("reuse_from"))
+    cfg["reuse_from"] = normalize(root, cfg.get("reuse_from"), cfg)
     build_name = name or (cfg.get("name") if cfg['name_mode'] == 'fixed' else None)
     cache = build_directory(root, build_name, config) / "work/cache" if build_name else root / "results/.plan/work/cache"
     cfg["store"] = str(cache / "products")  # Internal, frozen stage receipts; not a user setting.
     analysis["translation_cache"] = str(cache / "proteins")
     analysis["expression_cache"] = str(cache / "expression")
     analysis["odb"]["cache_dir"] = str(cache / "odb")
-    gg["cache_dir"] = str(inside(root, absolute(root, gg.get("cache_dir", "resources/software/genegalleon"))))
-    for key in ("repository", "image"):
-        if gg.get(key): gg[key] = str(absolute(root, gg[key]))
     cfg["conditions"] = stage_conditions(cfg)
     return cfg, analysis
 
 
 def stage_conditions(cfg):
-    gg = cfg["genegalleon"]
-    software = {k: gg.get(k) for k in ("version", "revision", "image_uri")}
-    # Preserve condition hashes for products built with the former null setting.
-    software["image_sha256"] = None
-    # Overrides are also bound by content, not merely their path.
-    from dataset_software import source_records
-    if gg.get("repository"):
-        software["repository"] = [{"path": str(Path(p["path"]).relative_to(gg["repository"])), "sha256": p["sha256"]}
-                                  for p in source_records(gg["repository"])]
-    image = gg.get("image") or (str(Path(gg["repository"]) / "genegalleon.sif") if gg.get("repository") else None)
-    if image and Path(image).is_file(): software["image"] = record(image)["sha256"]
-    effective_settings = {**gg.get("settings", {}), **FIXED_GENEGALLEON_SETTINGS}
-    base = {"software": software, "settings": effective_settings, "translation": cfg["translation"]}
-    return {s: digest(dict(base, **({"lineage": cfg["busco"]["lineage"]} if s == "busco" else {}))) for s in STAGES}
+    from sample_processing import scientific_conditions
+    identity = scientific_conditions(cfg)
+    return {stage: digest({"stage": stage, **identity}) for stage in STAGES}
 
 
 def check_conditions(products, conditions):
@@ -143,7 +121,7 @@ def check_conditions(products, conditions):
             raise ValueError(f"{stage} settings differ from registered product; set reuse_from: null and choose a new build name for a deliberate rebuild")
         if (product and not complete and provenance.get('accepted_condition')
                 and provenance.get('condition') != conditions[stage]):
-            raise ProductIntegrityError('incomplete reused sample requires a complete restart under the current GeneGalleon software')
+            raise ProductIntegrityError('incomplete reused sample requires a complete restart under the current MinTx software')
     if complete:
         from sample_processing import native_processing
         native_processing(products)
@@ -287,10 +265,8 @@ def plan(root, config, metadata=None, analysis_config=None, name=None, verify_fi
                     row[stage] == 'pending' for stage in ('assembly', 'quant')):
                 continue
             try:
-                layout = item['row'].get('lib_layout')
-                if layout not in {'single', 'paired'}:
-                    raise ValueError('private runs require lib_layout')
-                for key in ['read1_path'] + (['read2_path'] if layout == 'paired' else []):
+                from mintx_reads import private_keys
+                for key in private_keys(item['row']):
                     if not item['row'].get(key):
                         raise ValueError(f'private run requires {key}')
                     private_fastq_path(item['row'][key])
@@ -369,13 +345,13 @@ def _prepare(root, name, config, metadata=None, analysis_config=None, prepared_a
         for item in items:
             row = item["row"]
             if row.get("private_file", "").lower() == "yes":
-                if row.get("lib_layout") not in {"single", "paired"}: raise ValueError("private runs require lib_layout")
-                required = ["read1_path"] + (["read2_path"] if row["lib_layout"] == "paired" else [])
+                from mintx_reads import private_keys
+                required = private_keys(row)
                 for key in required:
                     if not row.get(key): raise ValueError(f"private run requires {key}")
                     row[key] = str(absolute(metadata.parent, row[key]))
         write_tsv(frozen, fields, [i["row"] for i in items])
-        gg_records, software_lock = [], None
+        tool_records, software_lock = [], None
         needs_upstream = any(r[s] == "pending" for r in report for s in STAGES)
         # Pin chosen references so later builds cannot change this dataset's reference.
         for item, state in zip(items, report):
@@ -422,14 +398,12 @@ def _prepare(root, name, config, metadata=None, analysis_config=None, prepared_a
         auxiliary['reuse.json'] = dict(record(staging / 'reuse.json'), path=str(target / 'reuse.json'))
         busco_reference = taxonomy_reference = None
         if needs_upstream and not defer:
-            cfg["genegalleon"], gg_records, software_lock = resolve_software(cfg["genegalleon"])
-            from taxonomy_reference import prepare as prepare_taxonomy
-            taxonomy_reference = prepare_taxonomy(cfg['taxonomy'], cfg['genegalleon'])
+            cfg["mintx"], tool_records, software_lock = resolve_software(cfg["mintx"])
             if any(row['busco'] == 'pending' for row in report):
                 from busco_reference import prepare as prepare_busco
-                busco_reference = prepare_busco(cfg['busco'], cfg['genegalleon'])
+                busco_reference = prepare_busco(cfg['busco'], cfg['mintx'])
         elif selection['reusable'] and all(entry.get('software_lock') for entry in selection['reusable'].values()):
-            # Retain pinned-container evidence when every native stage is reused.
+            # Retain native software evidence when every native stage is reused.
             # These are audit receipts; no upstream software needs to run again.
             software_lock = next(iter(selection['reusable'].values()))['software_lock']
         history = metadata_history(json.loads((staging / 'metadata_provenance.json').read_text())) if selection['metadata_provenance'] else None
@@ -439,7 +413,7 @@ def _prepare(root, name, config, metadata=None, analysis_config=None, prepared_a
                     "config": cfg, "analysis": analysis, "fields": fields, "items": items,
                     "metadata": dict(record(frozen), path=str(target / "metadata.tsv")),
                     "auxiliary": auxiliary, "excluded": selection["excluded"], "raw_inputs": raw_records, "implementation": implementation(root),
-                    "genegalleon": gg_records, "software_lock": software_lock,
+                    "mintx": tool_records, "software_lock": software_lock,
                     "busco_reference": busco_reference, "taxonomy_reference": taxonomy_reference}
         if 'pilot' in selection:
             manifest['pilot'] = selection['pilot']
@@ -501,7 +475,7 @@ def load(path, check_code=False):
         for entry in manifest["implementation"]:
             if Path(entry['path']) not in reporting:
                 verify(entry)
-        for entry in manifest['genegalleon']:
+        for entry in manifest['mintx']:
             verify(entry)
     return manifest
 
@@ -532,7 +506,7 @@ def status_report(path, manifest):
             if receipt.exists(): row["jobs"][stage] = json.loads(receipt.read_text())
         sample = Path(path) / 'jobs/status' / f"{item['species']}.sample.json"
         if sample.exists():
-            from genegalleon_run import observation
+            from mintx_run import observation
             row['jobs']['sample'] = json.loads(sample.read_text())
             row['native'] = observation(workspace(path, manifest, item))
             row['stopped_at'] = None
@@ -542,7 +516,7 @@ def status_report(path, manifest):
             if assessment:
                 c = assessment["counts"]
                 row["busco_complete_fraction"] = (c[COUNTS[0]] + c[COUNTS[1]]) / c[COUNTS[-1]]
-    from genegalleon_run import scheduler_states
+    from mintx_run import scheduler_states
     accounting = scheduler_states([r['jobs']['sample'] for r in report if 'sample' in r['jobs']])
     for row in report:
         job = row['jobs'].get('sample')
@@ -574,23 +548,14 @@ def status_report(path, manifest):
 
 
 def workspace(path, manifest, item=None):
-    base = Path(path) / ("work/genegalleon" if manifest["analysis"].get("output_root") else "genegalleon")
+    base = Path(path) / ("work/mintx" if manifest["analysis"].get("output_root") else "mintx")
     return base / item["species"] if item else base
 
 
 def stage_workspace(path, manifest, indices):
-    # GeneGalleon owns species-named files. Isolate every run before invoking it.
+    # Each task has an isolated staging directory.
     for index in indices:
-        item = manifest['items'][index - 1]
-        work = workspace(path, manifest, item)
-        for directory in ("input/amalgkit_metadata", "input/species_cds", "output", "downloads"):
-            (work / directory).mkdir(parents=True, exist_ok=True)
-        row = workspace_metadata(work, item, manifest["raw_inputs"].get(item["species"], {}), create=True)
-        destination = work / "input/amalgkit_metadata" / (item["row"]["species_id"] + "_metadata.tsv")
-        if destination.exists():
-            if read_tsv(destination) != [row]: raise ValueError("staged GeneGalleon metadata changed")
-        else:
-            write_tsv(destination, manifest["fields"], [row])
+        (workspace(path, manifest, manifest["items"][index - 1])).mkdir(parents=True, exist_ok=True)
     return workspace(path, manifest)
 
 
@@ -602,336 +567,22 @@ def private_fastq_path(path):
     return path
 
 
-def workspace_metadata(work, item, raw_inputs, create=False):
-    row = dict(item["row"])
-    for key, entry in raw_inputs.items():
-        source = Path(entry["path"])
-        relative = Path("input/reads") / item["species"] / (key + "".join(source.suffixes))
-        staged = work / relative
-        if create and not staged.exists():
-            link_file(private_fastq_path(source), staged)
-        else:
-            private_fastq_path(staged)
-        row[key] = "/workspace/" + str(relative)
-    return row
-
-
-def gg_environment(manifest, item, products, work, task_id):
-    # Do not inherit unrelated GeneGalleon overrides from the submission shell.
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("GG_TRANSCRIPTOME_", "GG_COMMON_"))}
-    gg = manifest["config"]["genegalleon"]
-    overrides = {**gg.get("settings", {}), **FIXED_GENEGALLEON_SETTINGS}
-    ref = products["reference"]
-    keep = manifest['config'].get('storage', {}).get('keep_intermediates', False)
-    overrides.update({
-        "mode_transcriptome_assembly": "metadata", "run_amalgkit_metadata_or_integrate": 0,
-        "run_amalgkit_getfastq": int(not ref or not products['quant']),
-        "run_assembly": int(not ref),
-        "run_longestcds": int(not ref),
-        "run_longestcds_fx2tab": 0, "run_longestcds_mmseqs2taxonomy": 0,
-        "run_longestcds_contamination_removal": 0, "run_busco_isoforms": 0,
-        "run_busco_longest_cds": int(not products['busco']),
-        "run_busco_contamination_removed_longest_cds": 0,
-        "run_assembly_stat": int(not ref),
-        "run_amalgkit_quant": int(not products['quant']), "run_amalgkit_merge": int(not products['quant']),
-        "run_multispecies_summary": 0, "remove_amalgkit_fastq_after_completion": int(not keep),
-        "kallisto_reference": "longest_cds", "delete_tmp_dir": int(not keep),
-    })
-    for key, value in overrides.items():
-        env["GG_TRANSCRIPTOME_" + key.upper()] = str(int(value)) if isinstance(value, bool) else str(value)
-    # GeneGalleon uses shell sort for array indexing; match Python's ASCII order
-    # both outside and inside the container, independent of the login locale.
-    env.update({"LC_ALL": "C", "SINGULARITYENV_LC_ALL": "C", "APPTAINERENV_LC_ALL": "C",
-                "gg_workspace_dir": str(work), "gg_container_image_path": gg["image"],
-                "GG_COMMON_BUSCO_LINEAGE": manifest["analysis"]["phylogeny"]["lineage"],
-                "GG_COMMON_GENETIC_CODE": str(manifest["analysis"]["translation"]["table"]),
-                "GG_ARRAY_TASK_ID": str(task_id), "SLURM_ARRAY_TASK_ID": str(task_id),
-                "GG_OBSERVABILITY": "1",
-                "GG_COMMON_TMP_ROOT": os.environ.get('PHENORADAR_TASK_SCRATCH', 'workspace')})
-    if not products['busco'] and manifest['config']['busco'].get('cache_dir'):
-        from busco_reference import mount_environment, prepare as prepare_busco
-        reference = manifest.get('busco_reference')
-        if reference is None:
-            raise ValueError('shared BUSCO reference has not been prepared; submit the build preparation job first')
-        prepare_busco(manifest['config']['busco'], gg, expected=reference)
-        mount_environment(env, reference)
-    if manifest['config'].get('taxonomy', {}).get('cache_dir'):
-        from taxonomy_reference import mount_environment, prepare as prepare_taxonomy
-        reference = manifest.get('taxonomy_reference')
-        if reference is None:
-            raise ValueError('shared taxonomy reference has not been prepared; submit the build preparation job first')
-        prepare_taxonomy(manifest['config']['taxonomy'], gg, expected=reference)
-        mount_environment(env, reference)
-    # Imported checkpoints are verified by our registry. Disabled native producers
-    # must not require their unavailable original isoforms/transcript outputs.
-    for prefix in ('', 'SINGULARITYENV_', 'APPTAINERENV_'):
-        env[prefix + 'gg_skip_disabled_artifact_checks'] = str(int(bool(ref)))
-    # sbatch --mem exposes SLURM_MEM_PER_NODE, which the pinned GeneGalleon
-    # scheduler helper does not read. Use the actual retry allocation, with a
-    # frozen-config fallback for workers invoked outside Slurm.
-    from phase_config import validate_slurm
-    requested = validate_slurm(manifest['config']['slurm'])['stages']['sample']
-    cpus = int(env.get('PHENORADAR_TASK_CPUS') or env.get('SLURM_CPUS_PER_TASK') or requested['cpus'])
-    memory_mb = int(env.get('PHENORADAR_TASK_MEM_MB') or env.get('SLURM_MEM_PER_NODE') or
-                    (int(env['SLURM_MEM_PER_CPU']) * cpus if env.get('SLURM_MEM_PER_CPU')
-                     else requested['mem_gb'] * 1000))
-    if cpus < 1 or memory_mb < 1:
-        raise ValueError('worker requires a positive CPU and memory allocation')
-    total_gb = max(1, memory_mb // 1024)
-    reserve_gb = min(4, max(1, total_gb // 8)) if total_gb > 1 else 0
-    budgets = {'GG_TASK_CPUS': cpus, 'GG_MEM_TOTAL_GB': total_gb,
-               'GG_MEM_PER_CPU_GB': max(1, total_gb // cpus),
-               'GG_MEM_TOOL_RESERVE_GB': reserve_gb,
-               'GG_MEM_TOOL_GB': max(1, total_gb - reserve_gb)}
-    for key, value in budgets.items():
-        for prefix in ('', 'SINGULARITYENV_', 'APPTAINERENV_'):
-            env[prefix + key] = str(value)
-    print(f'sample: allocation={cpus} CPUs/{memory_mb} MB; '
-          f'GeneGalleon={total_gb} GiB, tool budget={budgets["GG_MEM_TOOL_GB"]} GiB', flush=True)
-    return env
-
-
-def cleanup_genegalleon(path, manifest, item, stage, products, *, apply=True, discard_reads=False):
-    """Retire scratch and completed sample work, preserving registered products."""
-    if not discard_reads and manifest['config'].get('storage', {}).get('keep_intermediates', False):
-        return
-    from cleanup_work import cleanup, owned_path
-    from genegalleon_cleanup import POLICY_VERSION, completed_targets
-    from genegalleon_run import runtime_directory
-    path = Path(path)
-    work = workspace(path, manifest, item)
-    relative = work.relative_to(path) / 'output/transcriptome_assembly'
-    import fcntl
-    from contextlib import ExitStack
-    with ExitStack() as guards:
-        targets = []
-        completed, retained = False, []
-        # The upstream stages share tmp/. Never clear another failed stage's work
-        # just because a previously completed stage was requested again.
-        errors = []
-        try:
-            # This lock survives a killed wrapper while its native launcher runs,
-            # including bootstrap and final reporting outside the assembly tmp/.
-            native_lock = owned_path(path, work.relative_to(path) / '.native.lock')
-            if native_lock.exists() or native_lock.is_symlink():
-                if native_lock.is_symlink(): raise ValueError('unsafe native runtime lock')
-                handle = guards.enter_context(native_lock.open('r'))
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            other_failed = False
-            for other in STAGES:
-                receipt = path / 'jobs/status' / f"{item['species']}.{other}.json"
-                if other != stage and receipt.exists():
-                    other_failed |= json.loads(receipt.read_text()).get('state') in {'running', 'failed'}
-            if discard_reads or not other_failed:
-                scratch = owned_path(path, relative / 'tmp')
-                for lock in scratch.glob('*/.gg_active.lock'):
-                    checked = owned_path(path, lock.relative_to(path))
-                    if checked.is_symlink(): raise ValueError('unsafe native scratch lock')
-                    handle = guards.enter_context(checked.open('r'))
-                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                targets.append(relative / 'tmp')
-                runtime = owned_path(path, runtime_directory(work).relative_to(path))
-                if runtime.exists() or runtime.is_symlink():
-                    if (runtime.is_symlink() or not runtime.is_dir()
-                            or runtime.stat().st_uid != os.getuid()):
-                        raise ValueError('unsafe native runtime directory')
-                    targets.append(runtime.relative_to(path))
-            # Assembly FASTQs are also used for quantification. Require both products,
-            # irrespective of which stage is being retried. Keep caller-owned input/reads.
-            if discard_reads or (products.get('reference') and products.get('quant')):
-                reads = relative / 'amalgkit_getfastq' / item['row']['species_id']
-                # Preserve getfastq logs/QC and never descend into a linked input tree.
-                directory = owned_path(path, reads)
-                if not directory.is_symlink():
-                    for root, _, names in os.walk(directory, followlinks=False):
-                        for name in names:
-                            candidate = re.sub(r'\.(?:part|partial|tmp)$', '', name) if discard_reads else name
-                            if candidate.endswith(('.fastq', '.fastq.gz', '.fq', '.fq.gz', '.sra')):
-                                targets.append((Path(root) / name).relative_to(path))
-            if stage == 'sample' and not discard_reads:
-                finished = completed_targets(path, work, manifest, item, products, apply=apply)
-                if finished is not None:
-                    completed = True
-                    extra, retained = finished
-                    targets.extend(extra)
-        except (OSError, ValueError) as error:
-            targets = []
-            errors.append({'path': str(relative), 'error': str(error)})
-        if not apply:
-            from cleanup_work import scratch_usage
-            sizes = [scratch_usage(owned_path(path, target)) for target in targets]
-            return {'targets': [str(t) for t in targets], 'errors': errors,
-                    'retained': retained,
-                    **{key: sum(size[key] for size in sizes)
-                       for key in ('files', 'allocated_bytes', 'reclaimable_bytes')}}
-        receipt = path / 'jobs/cleanup' / f"{item['species']}.{stage}.json"
-        details = {'completed_sample_cleanup': POLICY_VERSION, 'retained': retained} if completed else None
-        result = cleanup(path, targets, receipt, errors=errors, details=details)
-        primary = path / 'jobs/status' / f"{item['species']}.sample.json"
-        job = json.loads(primary.read_text()) if primary.is_file() else {}
-        if (completed and result['state'] == 'complete' and job.get('native_exit_code') == 0
-                and manifest['config'].get('storage', {}).get('compact_logs', True)):
-            from native_archive import compact
-            protected = [products['reference']['cds']['path'], products['quant']['abundance']['path']]
-            protected.extend(products['busco'][key]['path'] for key in ('full', 'short') if products['busco'].get(key))
-            protected.extend(entry['path'] for entry in manifest.get('raw_inputs', {}).get(item['species'], {}).values())
-            try:
-                result['native_diagnostics'] = compact(work, protected, apply=True)
-            except (OSError, ValueError, EOFError) as error:
-                import warnings
-                result['state'] = 'pending'
-                result['errors'].append({'path': str(work), 'error': str(error)})
-                warnings.warn(f'Native diagnostic compaction incomplete; see {receipt}', RuntimeWarning)
-            write_json(receipt, result)
-        return result
-
-
-def register_native(path, manifest, item, products, eligible, env):
-    """Publish native checkpoints; the native API proves partial-run completeness."""
-    from relabel_sample import relabel
-    work = workspace(path, manifest, item)
-    out = work / 'output/transcriptome_assembly'
-    species, native, run = item['species'], item['row']['species_id'], item['row']['run']
-    store = manifest['config']['store']
-    for entry in manifest['raw_inputs'].get(species, {}).values():
-        private_fastq_path(entry['path'])
-    for stage, key in zip(STAGES, ('reference', 'busco', 'quant')):
-        if stage not in eligible or products[key]:
-            continue
-        if stage != 'assembly' and not products['reference']:
-            continue
-        provenance = {'source': 'genegalleon', 'dataset': str(path), 'stage': stage,
-                      'settings': {k:v for k,v in env.items() if k.startswith(('GG_TRANSCRIPTOME_', 'GG_COMMON_'))},
-                      'software': manifest['genegalleon'], 'run': run,
-                      'raw_inputs': manifest['raw_inputs'].get(species, {}),
-                      'condition': manifest['config']['conditions'][stage]}
-        if stage == 'busco' and manifest.get('busco_reference'):
-            provenance['busco_reference'] = manifest['busco_reference']
-        if manifest.get('taxonomy_reference'):
-            provenance['taxonomy_reference'] = manifest['taxonomy_reference']
-        from sample_processing import generating_conditions
-        provenance['processing'] = generating_conditions(manifest)
-        if stage in {'assembly', 'quant'}:
-            from read_processing import collect as collect_read_processing
-            provenance['processing']['read_processing'] = {stage: collect_read_processing(out, native, run)}
-        published = work / 'products'
-        name = {'assembly': f'{species}_longestCDS.fa.gz',
-                'busco': f'{species}.busco.full.tsv', 'quant': f'{run}_abundance.tsv.gz'}[stage]
-        target = published / name
-        # This file has no registry consumer yet; discard an interrupted relabel.
-        target.unlink(missing_ok=True)
-        if stage == 'assembly':
-            provenance['relabel'] = relabel(out / 'longest_cds' / f'{native}_longestCDS.fa.gz', target, native, species)
-            products[key] = register_reference(store, item, target, provenance)
-        elif stage == 'busco':
-            provenance['relabel'] = relabel(out / 'busco_full_longest_cds' / f'{native}_busco.full.tsv',
-                                           target, native, species, 'busco')
-            products[key] = register_busco(store, products['reference'], full=target,
-                short=out / 'busco_short_longest_cds' / f'{native}_busco.short.txt',
-                lineage=manifest['analysis']['phylogeny']['lineage'], provenance=provenance)
-        else:
-            for suffix in ('eff_length', 'est_counts', 'tpm', 'metadata'):
-                p = out / 'amalgkit_merge' / native / f'{native}_{suffix}.tsv'
-                if not p.is_file() or not p.stat().st_size:
-                    raise ValueError(f'quant/merge did not finish: {p}')
-            provenance['relabel'] = relabel(out / 'amalgkit_quant' / native / run / f'{run}_abundance.tsv',
-                                           target, native, species, 'quant')
-            products[key] = register_quant(store, products['reference'], item, target, provenance)
-        from scheduler import current_id, detect
-        write_json(Path(path) / 'jobs/status' / f'{species}.{stage}.json',
-                   {'state': 'complete', 'finished_at': now(), 'job_id': current_id(),
-                    'scheduler': detect(required=False)})
-    return products
+def cleanup_mintx(path, manifest, item, stage, products, *, apply=True, discard_reads=False):
+    from mintx_run import cleanup
+    return cleanup(path, manifest, item, apply, discard_reads)
 
 
 def worker(path, task_id):
-    """One allocation and one native invocation per sample, including retries."""
-    from genegalleon_run import observation, verified_stages
-    from relabel_sample import relabel
+    from mintx_run import run
+    from taxonomy_selection import require
     path = Path(path).resolve()
     manifest = load(path, check_code=True)
-    from taxonomy_selection import require as require_taxonomy
-    require_taxonomy(path, manifest)
-    if not 1 <= task_id <= len(manifest['items']): raise ValueError('invalid task index')
+    require(path, manifest)
+    if not 1 <= task_id <= len(manifest['items']):
+        raise ValueError('invalid task index')
     item = manifest['items'][task_id - 1]
-    species, native = item['species'], item['row']['species_id']
-    work = workspace(path, manifest, item)
-    receipt_path = path / 'jobs/status' / f'{species}.sample.json'
-    with locked(Path(manifest['config']['store']) / species / '.worker.lock'):
-        products = item_products(manifest, item)
-        if all(products[key] for key in ('reference', 'busco', 'quant')):
-            previous = json.loads(receipt_path.read_text()) if receipt_path.is_file() else {}
-            write_json(receipt_path, dict(previous, state='reused', at=now()))
-            cleanup_genegalleon(path, manifest, item, 'sample', products)
-            return
-        metadata = work / 'input/amalgkit_metadata' / f'{native}_metadata.tsv'
-        if not metadata.is_file():
-            raise ValueError('prepare job workspace with submit --dry-run or submit before running workers')
-        expected = workspace_metadata(work, item, manifest['raw_inputs'].get(species, {}))
-        if read_tsv(metadata) != [expected]: raise ValueError('staged GeneGalleon metadata changed')
-        actual = sorted(p.name for p in metadata.parent.iterdir() if p.is_file() and not p.name.startswith('.'))
-        if actual != [metadata.name]: raise ValueError('staged GeneGalleon metadata file set changed')
-        if products['reference']:
-            # relabel retains matching native files byte-for-byte, preserving their provenance.
-            relabel(verify(products['reference']['cds']),
-                    work / 'output/transcriptome_assembly/longest_cds' / f'{native}_longestCDS.fa.gz', species, native)
-        env = gg_environment(manifest, item, products, work, 1)
-        repository = Path(manifest['config']['genegalleon']['repository'])
-        from scheduler import current_id, detect
-        receipt = {'state': 'running', 'started_at': now(), 'species': species,
-                   'run': item['row']['run'], 'job_id': current_id(), 'scheduler': detect(required=False)}
-        if os.environ.get('SLURM_ARRAY_JOB_ID') and os.environ.get('SLURM_ARRAY_TASK_ID'):
-            receipt['slurm_id'] = os.environ['SLURM_ARRAY_JOB_ID'] + '_' + os.environ['SLURM_ARRAY_TASK_ID']
-        elif os.environ.get('JOB_ID') and os.environ.get('SGE_TASK_ID', '').isdigit():
-            receipt['scheduler_id'] = os.environ['JOB_ID'] + '_' + os.environ['SGE_TASK_ID']
-        previous = json.loads(receipt_path.read_text()) if receipt_path.exists() else {}
-        write_json(receipt_path, receipt)
-        try:
-            (path / 'jobs/cleanup' / f'{species}.sample.json').unlink(missing_ok=True)
-            if previous.get('native_exit_code') == 0:
-                receipt['native_exit_code'] = 0
-                eligible, _ = verified_stages(work, repository)
-                register_native(path, manifest, item, products, eligible, env)
-                if all(products[key] for key in ('reference', 'busco', 'quant')):
-                    write_json(receipt_path, dict(receipt, state='complete', finished_at=now(), native_exit_code=0))
-                    return
-            receipt.pop('native_exit_code', None)
-            if not products['busco'] and manifest.get('busco_reference'):
-                from busco_reference import verify_mount
-                verify_mount(manifest['busco_reference'], manifest['config']['genegalleon'], env)
-            if manifest.get('taxonomy_reference'):
-                from taxonomy_reference import verify_mount
-                verify_mount(manifest['taxonomy_reference'], manifest['config']['genegalleon'], env, work)
-            with locked(work / '.native.lock') as native_lock:
-                subprocess.run(['bash', str(repository / 'workflow/gg_transcriptome_generation_entrypoint.sh')],
-                               cwd=repository, env=env, check=True, pass_fds=(native_lock.fileno(),))
-            receipt['native_exit_code'] = 0
-            write_json(receipt_path, receipt)
-            register_native(path, manifest, item, products, set(STAGES), env)
-            write_json(receipt_path, dict(receipt, state='complete', finished_at=now()))
-        except BaseException as error:
-            if isinstance(error, subprocess.CalledProcessError):
-                eligible, observed = verified_stages(work, repository)
-            else:
-                eligible, observed = set(), observation(work)
-            checkpoint_error = None
-            try:
-                register_native(path, manifest, item, products, eligible, env)
-            except (OSError, ValueError) as failure:
-                checkpoint_error = str(failure)
-            pending = next((stage for stage, key in zip(STAGES, ('reference', 'busco', 'quant'))
-                            if not products[key]), None)
-            phase = 'publication' if receipt.get('native_exit_code') == 0 else 'native'
-            write_json(receipt_path, dict(receipt, state='failed', at=now(), error=str(error),
-                       stage=pending if phase == 'publication' else observed.get('current_stage') or pending,
-                       phase=phase, native=observed,
-                       checkpoint_error=checkpoint_error,
-                       native_exit_code=getattr(error, 'returncode', receipt.get('native_exit_code'))))
-            raise
-        finally:
-            # Scratch never provides our restart checkpoint. Keep native published
-            # outputs and completed reads for the next invocation's provenance checks.
-            cleanup_genegalleon(path, manifest, item, 'sample', products)
+    with locked(Path(manifest['config']['store']) / item['species'] / '.worker.lock') as lock:
+        run(path, manifest, item, workspace(path, manifest, item), item_products(manifest, item), lock)
 
 
 def materialize(path):
@@ -946,14 +597,32 @@ def materialize(path):
             for entry in receipt["files"]: verify(entry)
             return target
         rows, summaries, selected = [], [], []
-        excluded = manifest.get("excluded", [])
+        excluded = list(manifest.get("excluded", []))
+        cutoff = manifest["config"]["mintx"]["completeness_threshold"]
+        qc = []
+        lineage_digests = set()
         products = {}
         for item in manifest["items"]:
             p = item_products(manifest, item)
             missing = [k for k in ("reference", "busco", "quant") if not p[k]]
             if missing: raise ValueError(f"dataset incomplete: {item['species']}: {', '.join(missing)}")
+            marker = p['busco'].get('provenance', {}).get('processing') or {}
+            if marker.get('marker_sha256'):
+                lineage_digests.add(marker['marker_sha256'])
+            if len(lineage_digests) > 1:
+                raise ValueError('mixed MinTx lineage snapshots; rebuild the samples using one marker index')
+            counts = p['busco']['counts']
+            fraction = (counts[COUNTS[0]] + counts[COUNTS[1]]) / counts[COUNTS[-1]]
+            qc.append(dict(species=item['species'], run=item['row']['run'], complete=fraction,
+                           threshold=cutoff, passed=int(fraction >= cutoff)))
+            if fraction < cutoff:
+                excluded.append(dict(species=item['species'], run=item['row']['run'],
+                                     reason='below_completeness_threshold'))
+                continue
             selected.append(item); products[item["species"]] = p
-        if not selected: raise ValueError("build metadata has no species")
+        write_tsv(path / 'qc/completeness.tsv', ['species', 'run', 'complete', 'threshold', 'passed'], qc)
+        if not selected:
+            raise ValueError('no samples passed the MinTx completeness threshold, see qc/completeness.tsv')
         target.parent.mkdir(parents=True, exist_ok=True)
         staging = Path(tempfile.mkdtemp(prefix=".input-", dir=target.parent))
         files = []
@@ -1197,7 +866,7 @@ def main():
                                metavar='{plan,submit,status,export-processing,cleanup,compact,fetch-software}')
     for name in ("plan", "prepare", "fetch-software"):
         help_text = {'plan': 'Verify reusable products and preview processing counts',
-                     'fetch-software': 'Download and pin GeneGalleon software'}
+                     'fetch-software': 'Check the installed MinTx and cdskit versions'}
         command = sub.add_parser(name, **({'help': help_text[name]} if name in help_text else {}))
         command.add_argument("--root", default=".")
         command.add_argument("--config", default="config/build.yaml")
@@ -1267,10 +936,8 @@ def run_command(args, parser):
             print(prepare(root, args.name, config, args.metadata))
         elif args.command == "fetch-software":
             cfg, _ = settings(root, config)
-            resolved, _, software_lock = resolve_software(cfg["genegalleon"])
-            print(json.dumps({"repository": resolved["repository"], "image": resolved["image"],
-                              "source": software_lock["source"].get("identity", {"kind": "local_source"}),
-                              "container": software_lock["container"].get("identity", {"kind": "local_image"})}, indent=2))
+            resolved, _, software_lock = resolve_software(cfg["mintx"])
+            print(json.dumps(software_lock, indent=2))
     elif args.command == "status":
         from build_reports import print_progress, progress, read_context, verify_progress, write_progress
         report = progress(args.dataset, read_context(args.dataset))

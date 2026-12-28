@@ -90,8 +90,8 @@ def test_native_compaction_keeps_normal_worker_reuse_and_materialization(dataset
     manifest = load(build)
     products = item_products(manifest, manifest['items'][0])
     protected = [products['reference']['cds']['path'], products['quant']['abundance']['path'],
-                 products['busco']['full']['path'], products['busco']['short']['path']]
-    work = build / 'work/genegalleon/New_plant_SRR1'
+                 products['busco']['full']['path']]
+    work = build / 'work/mintx/New_plant_SRR1'
     diagnostic = work / 'output/runtime/runner.sh'
     diagnostic.parent.mkdir(parents=True, exist_ok=True)
     diagnostic.write_text('native recipe')
@@ -137,7 +137,7 @@ def test_compaction_retains_failed_or_legacy_native_work(dataset_project, monkey
     write_json(receipt, job)
     monkeypatch.setattr(build_compaction, 'load_complete', lambda path: {})
     monkeypatch.setattr(build_compaction, 'jobs', lambda *args: {'sample': {'activity': None}})
-    work = build / 'work/genegalleon/New_plant_SRR1'
+    work = build / 'work/mintx/New_plant_SRR1'
     diagnostic = work / 'output/logs/failure.log'
     diagnostic.parent.mkdir(parents=True, exist_ok=True)
     diagnostic.write_text('genuine native diagnostic')
@@ -157,8 +157,8 @@ def test_compaction_refuses_active_jobs_and_native_lock(dataset_project, monkeyp
     with pytest.raises(ValueError, match='active or unresolved'):
         build_compaction.run(build, apply=True)
     monkeypatch.setattr(build_compaction, 'jobs', lambda *args: {'sample': {'activity': None}})
-    work = build / 'work/genegalleon/New_plant_SRR1'
-    lock_path = work / '.native.lock'
+    work = build / 'work/mintx/New_plant_SRR1'
+    lock_path = Path(load(build)['config']['store']) / 'New_plant_SRR1/.worker.lock'
     with lock_path.open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         with pytest.raises(BlockingIOError):

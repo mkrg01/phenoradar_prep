@@ -14,7 +14,7 @@ from build_reports import progress, read_context
 from common import file_record, read_tsv, write_json, write_tsv
 from database_reuse import PRODUCTS
 from test_database_reuse import configure
-from test_datasets import dataset_project, fake_genegalleon, imported, new_dataset
+from test_datasets import dataset_project, fake_mintx, imported, new_dataset
 from test_submit_cli import invoke, scheduler
 from test_portable_build import completed_project, execute
 
@@ -136,22 +136,18 @@ def test_submit_prepares_plan_cache_hits_locally_without_verification_job(reuse_
 
 def test_cached_submit_with_new_samples_schedules_workers_directly(reuse_project, scheduler, monkeypatch):
     root, source = reuse_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     metadata = root / 'input/metadata.tsv'
     rows = read_tsv(metadata)
     rows.append(dict.fromkeys(rows[0], '') | {'scientific_name': 'Delta new', 'run': 'NEW1', 'taxid': '42'})
     write_tsv(metadata, list(rows[0]), rows)
     assert invoke(monkeypatch, dataset, 'plan', '--root', root) == 0
     prohibit_artifact_hashes(monkeypatch, artifact_paths(source))
-    monkeypatch.setattr('dataset_software.resolve', lambda *_: pytest.fail('Software acquisition on cached submit'))
     assert invoke(monkeypatch, dataset, 'submit', '--root', root, '--name', 'new_sample', '--prepare-locally') == 0
     commands = scheduler['commands']
-    assert len(commands) == 2
-    assert '_sample' in next(arg for arg in commands[0] if arg.startswith('--job-name='))
-    assert next(arg for arg in commands[0] if arg.startswith('--array=')).split('%')[0] == '--array=1'
-    assert '--dependency=afterok:1001' in commands[1]
-    assert not (root / 'results/new_sample/jobs/0001_verify.sh').exists()
-    assert {p.name for p in (root / 'results/new_sample/work/genegalleon').iterdir()} == {'Delta_new_NEW1'}
+    # The marker index has not yet been verified, so defer its setup to a compute job.
+    assert len(commands) == 1
+    assert '_verify' in next(arg for arg in commands[0] if arg.startswith('--job-name='))
 
 
 def test_cached_products_with_uncached_software_still_use_slurm(reuse_project, scheduler, monkeypatch):
@@ -162,7 +158,7 @@ def test_cached_products_with_uncached_software_still_use_slurm(reuse_project, s
     write_tsv(metadata, list(rows[0]), rows)
     assert invoke(monkeypatch, dataset, 'plan', '--root', root) == 0
     prohibit_artifact_hashes(monkeypatch, artifact_paths(source))
-    monkeypatch.setattr('dataset_software.download', lambda *_: pytest.fail('Local software download'))
+    monkeypatch.setattr('dataset_software.resolve_cached', lambda *_: None)
     assert invoke(monkeypatch, dataset, 'submit', '--root', root, '--name', 'uncached_software', '--prepare-locally') == 0
     assert len(scheduler['commands']) == 1
     assert '_verify' in next(arg for arg in scheduler['commands'][0] if arg.startswith('--job-name='))
@@ -190,7 +186,7 @@ def test_file_changed_after_cache_probe_defers_reads_to_slurm(reuse_project, sch
 def test_cached_submit_defers_file_preparation_and_dispatch_keeps_cache_hits(reuse_project, scheduler, monkeypatch):
     import build_dispatch
     root, source = reuse_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     metadata = root / 'input/metadata.tsv'
     rows = read_tsv(metadata)
     rows.append(dict.fromkeys(rows[0], '') | {'scientific_name': 'Delta new', 'run': 'NEW1', 'taxid': '42'})
@@ -218,7 +214,7 @@ def test_cached_submit_defers_file_preparation_and_dispatch_keeps_cache_hits(reu
     assert '--array=1' in commands[0]
     assert '--dependency=afterok:1001' in commands[0]
     assert '--dependency=afterok:1002' in commands[1]
-    assert {p.name for p in (build / 'work/genegalleon').iterdir()} == {'Delta_new_NEW1'}
+    assert {p.name for p in (build / 'work/mintx').iterdir()} == {'Delta_new_NEW1'}
     assert sum(row['state'] == 'reused' for row in progress(build, read_context(build))['samples']) == 3
 
 
@@ -282,7 +278,7 @@ def test_dispatch_rejects_changed_submission_resources(reuse_project, scheduler,
 
 def test_dispatch_repairs_only_damaged_candidate(reuse_project, scheduler, monkeypatch):
     root, source = reuse_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     assert invoke(monkeypatch, dataset, 'plan', '--root', root) == 0
     build = dataset.prepare(root, 'repair', root / 'config/build.yaml', defer=True)
     source_cds = source / 'cds/Alpha_plant_A1_longestCDS.fa.gz'
@@ -301,7 +297,7 @@ def test_dispatch_repairs_only_damaged_candidate(reuse_project, scheduler, monke
 
 def test_retry_invalidates_only_bad_imports_and_downstream_work(reuse_project):
     root, _ = reuse_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     build = dataset.prepare(root, 'repair', root / 'config/build.yaml', defer=True)
     verify_and_stage(build, dataset.load(build))
     saved = runtime_data(build)
@@ -340,7 +336,7 @@ def test_status_identifies_scheduler_failure_without_completion(reuse_project, m
     root, _ = reuse_project
     build = dataset.prepare(root, 'progress', root / 'config/build.yaml', defer=True)
     write_json(build / 'jobs/verification.json', {'state': 'queued', 'job_id': '123'})
-    monkeypatch.setattr('genegalleon_run.scheduler_states', lambda jobs: {'123': {'state': 'OUT_OF_MEMORY'}})
+    monkeypatch.setattr('mintx_run.scheduler_states', lambda jobs: {'123': {'state': 'OUT_OF_MEMORY'}})
     report = progress(build, read_context(build))
     assert report['verification']['state'] == 'failed'
     assert {row['state'] for row in report['samples']} == {'blocked'}
@@ -365,7 +361,7 @@ def test_status_reports_each_samples_latest_array_log_files(dataset_project, sch
         write_json(build / 'jobs/status' / f'{item["species"]}.sample.json',
                    {'state': 'failed', 'stage': stage, 'error': 'native command failed',
                     'slurm_id': identifier})
-    monkeypatch.setattr('genegalleon_run.scheduler_states', lambda jobs: {})
+    monkeypatch.setattr('mintx_run.scheduler_states', lambda jobs: {})
     monkeypatch.setattr(subprocess, 'run', lambda cmd, **kwargs: subprocess.CompletedProcess(cmd, 0, stdout=''))
     capsys.readouterr()
     output_dir = dataset_project / 'progress-report'
@@ -395,7 +391,7 @@ def test_status_reports_cancelled_controller_log_files(reuse_project, scheduler,
     root, _ = reuse_project
     build = dataset.prepare(root, 'cancelled', root / 'config/build.yaml', defer=controller == 'verification')
     dataset.submit(build, defer=controller == 'verification')
-    monkeypatch.setattr('genegalleon_run.scheduler_states', lambda jobs: {'1001': {'state': 'CANCELLED'}})
+    monkeypatch.setattr('mintx_run.scheduler_states', lambda jobs: {'1001': {'state': 'CANCELLED'}})
     capsys.readouterr()
     assert invoke(monkeypatch, dataset, 'status', '--build', build) == 1
     output = capsys.readouterr().out
@@ -515,7 +511,7 @@ def test_deferred_build_publishes_a_portable_database(completed_project):
 
 def test_new_private_sample_does_not_hash_reads(dataset_project, scheduler, monkeypatch):
     root = dataset_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     reads = root / 'input/private.fastq'
     reads.write_text('@r1\nACGT\n+\nIIII\n')
     metadata = root / 'input/private.tsv'
@@ -545,7 +541,7 @@ def test_private_reads_required_for_known_rebuild_are_reported(dataset_project, 
 
 def test_every_sample_batch_waits_for_successful_preparation(dataset_project, scheduler, monkeypatch):
     root = dataset_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     metadata = root / 'input/new.tsv'
     rows = [{'scientific_name': name, 'run': f'SRR{i}', 'taxid': '42'}
             for i, name in enumerate(('Alpha new', 'Beta new', 'Gamma new'), 1)]
@@ -563,15 +559,17 @@ def test_every_sample_batch_waits_for_successful_preparation(dataset_project, sc
 
 def test_repair_preserves_work_held_by_an_active_native_lock(reuse_project):
     root, _ = reuse_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     build = dataset.prepare(root, 'guarded', root / 'config/build.yaml', defer=True)
     verify_and_stage(build, dataset.load(build))
     files = runtime_data(build)['verified_files']['Alpha_plant_A1']
     Path(files[0]['path']).unlink()
-    work = build / 'work/genegalleon/Alpha_plant_A1'
+    work = build / 'work/mintx/Alpha_plant_A1'
     work.mkdir(parents=True)
     (work / 'retained.txt').write_text('active work')
-    with (work / '.native.lock').open('w') as lock:
+    lock_path = Path(dataset.load(build)['config']['store']) / 'Alpha_plant_A1/.worker.lock'
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         with pytest.raises(BlockingIOError):
             verify_and_stage(build, dataset.load(build))
@@ -585,7 +583,7 @@ def test_progress_uses_new_verified_products_after_a_previous_job_failure(reuse_
     build = dataset.prepare(root, 'recovered', root / 'config/build.yaml', defer=True)
     write_json(build / 'jobs/submission_0001.json', {'jobs': [
         {'stage': 'sample', 'indices': [1], 'job_id': '111', 'state': 'submitted'}]})
-    monkeypatch.setattr('genegalleon_run.scheduler_states', lambda jobs: {'111_1': {'state': 'FAILED'}})
+    monkeypatch.setattr('mintx_run.scheduler_states', lambda jobs: {'111_1': {'state': 'FAILED'}})
     monkeypatch.setattr(subprocess, 'run', lambda command, **kwargs: subprocess.CompletedProcess(command, 0, '', ''))
     verify_and_stage(build, dataset.load(build))
     report = progress(build, read_context(build))

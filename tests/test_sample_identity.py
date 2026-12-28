@@ -78,7 +78,7 @@ def test_two_runs_of_one_species_execute_independent_native_stages(dataset_proje
     assert {r['analysis_sample_id'] for r in rows}=={'New_plant_SRR1','New_plant_SRR2'}
     for row in rows:
         name=row['analysis_sample_id']
-        events=(build/'work/genegalleon'/name/'events.jsonl').read_text().splitlines()
+        events=(build/'work/mintx'/name/'events.jsonl').read_text().splitlines()
         assert len(events)==1
         with gzip.open(inputs/'cds'/f'{name}_longestCDS.fa.gz','rt') as f:assert f.readline().startswith('>'+name+'_g')
         quant=read_tsv(inputs/'quant'/name/row['run']/f'{row["run"]}_abundance.tsv.gz')
@@ -202,21 +202,22 @@ def test_failed_registration_can_retry_with_new_output(dataset_project, monkeypa
     import dataset
     build = new_dataset(dataset_project)
     dataset.submit(build, until="quant", dry_run=True)
-    register = dataset.register_quant
+    import mintx_run
+    register = mintx_run.register_quant
     def fail(*args, **kwargs):
         raise ValueError("interrupted registration")
-    monkeypatch.setattr(dataset, "register_quant", fail)
+    monkeypatch.setattr(mintx_run, "register_quant", fail)
     with pytest.raises(ValueError, match="interrupted registration"):
         dataset.worker(build, 1)
-    staged = build / "work/genegalleon/New_plant_SRR1/products/SRR1_abundance.tsv.gz"
+    staged = build / "work/mintx/New_plant_SRR1/products/abundance.tsv.gz"
     staged.write_text("previous failed attempt\n")
-    monkeypatch.setattr(dataset, "register_quant", register)
+    monkeypatch.setattr(mintx_run, "register_quant", register)
     dataset.worker(build, 1)
     assert dataset.status(build)[0]["quant"] == "reuse"
     assert read_tsv(staged)[0]["target_id"] == "New_plant_SRR1_g1"
     assert not (build / 'jobs/incomplete').exists()
     from test_datasets import native_events
-    assert len(native_events(build)) == 1  # Retry publication without running native tools again.
+    assert len(native_events(build)) == 2  # Rebuild unpublished quantification with the same assembly.
 
 
 def test_posthoc_filter_retains_species_traits_for_remaining_samples(tmp_path):

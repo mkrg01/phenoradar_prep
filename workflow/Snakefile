@@ -285,12 +285,8 @@ rule all:
         f"{OUT}/run.json",
         f"{OUT}/{BASE_METADATA}",
         CONSUMER_METADATA_FINAL,
-        f"{TPM}/tpm.tsv.gz",
-        f"{TPM}/tpm_wide.tsv.gz",
-        f"{TPM}/tpm_sum.tsv.gz",
-        f"{TPM}/tpm_sum_wide.tsv.gz",
+        f"{TPM}/tpm.tsv.zst",
         f"{TPM}/mapping_qc.tsv",
-        f"{OUT}/{SEQUENCE_EXPRESSION}",
         lambda wc: alignment_targets(wc) if config["alignment"]["enabled"] else [],
         KEGG_FINAL if config["kegg"]["enabled"] else [],
         lambda wc: requested_phylogeny("all", PHYLO_FINAL),
@@ -305,12 +301,8 @@ rule review:
     input:
         f"{OUT}/run.json",
         f"{OUT}/{BASE_METADATA}",
-        f"{TPM}/tpm.tsv.gz",
-        f"{TPM}/tpm_wide.tsv.gz",
-        f"{TPM}/tpm_sum.tsv.gz",
-        f"{TPM}/tpm_sum_wide.tsv.gz",
+        f"{TPM}/tpm.tsv.zst",
         f"{TPM}/mapping_qc.tsv",
-        f"{OUT}/{SEQUENCE_EXPRESSION}",
         lambda wc: requested_phylogeny("review", PHYLO_FINAL),
         PHYLO_DATED if PHY["dating"]["enabled"] else [],
         TAXONOMY_CHECK_FINAL if TAXONOMY_CHECK["enabled"] else []
@@ -358,7 +350,6 @@ rule kegg:
 rule alignments:
     input:
         f"{OUT}/run.json",
-        f"{OUT}/{SEQUENCE_EXPRESSION}",
         lambda wc: alignment_targets(wc)
 
 

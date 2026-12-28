@@ -243,7 +243,7 @@ def test_database_reuse_retains_expression_without_mapper_or_translation(complet
 
 
 def test_two_sources_and_one_missing_sample_only_compute_missing_work(completed_project):
-    from test_datasets import fake_genegalleon, native_events
+    from test_datasets import fake_mintx, native_events
     from common import sha256
     root, baseline, env, events = completed_project
     frozen = dataset.load(baseline)
@@ -251,7 +251,7 @@ def test_two_sources_and_one_missing_sample_only_compute_missing_work(completed_
     reference = sha256(root / 'resources/orthodb/v12_3193/reference.json')
     first = database_from_stages(root, frozen['config']['store'], items[:1], 'alpha_source', reference)
     second = database_from_stages(root, frozen['config']['store'], items[1:2], 'beta_source', reference)
-    fake_genegalleon(root)
+    fake_mintx(root)
     config = configure(root, [str(first), str(second)])
     build = dataset.prepare(root, 'mixed', config)
     commands = dataset.submit(build, until='quant', dry_run=True)
@@ -259,7 +259,7 @@ def test_two_sources_and_one_missing_sample_only_compute_missing_work(completed_
     assert json.loads((build / 'jobs/0001_sample.indices.json').read_text()) == [3]
     dataset.worker(build, 3)
     assert len(native_events(build)) == 1
-    assert {event['species'] for event in native_events(build)} == {'Gamma_plant'}
+    assert {event['species'] for event in native_events(build)} == {'Gamma_plant_G1'}
     dataset.materialize(build)
     execute(root, build, 'database', env, mapping=True)
     complete(build)

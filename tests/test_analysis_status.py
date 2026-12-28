@@ -100,19 +100,12 @@ def test_completed_controller_needs_current_record_and_outputs(saved):
     assert 'orthogroups/expression/tpm.tsv' in report['completion']['missing']
 
 
-def test_new_output_is_required_only_by_analyses_with_its_frozen_producer(saved):
+def test_sequence_export_is_optional_for_native_analyses(saved):
     receipt(saved)
     complete(saved)
     observed = queue(saved.parent.parent, accounting='COMPLETED')
-    assert status(saved, run=observed)['state'] == 'complete'
     manifest = json.loads((saved / 'analysis.json').read_text())
     manifest['implementation'] = [{'path': '/repo/workflow/scripts/sequence_expression.py'}]
-    report = status(saved, manifest=manifest, run=observed)
-    assert report['state'] == 'incomplete'
-    assert report['completion']['missing'] == ['expression/sequence_tpm.tsv.gz']
-    output = saved / 'expression/sequence_tpm.tsv.gz'
-    output.parent.mkdir()
-    output.write_bytes(b'data')  # Lightweight status checks presence only.
     assert status(saved, manifest=manifest, run=observed)['state'] == 'complete'
 
 

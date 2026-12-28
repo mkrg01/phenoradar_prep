@@ -56,8 +56,8 @@ def test_bundle_relocation_and_analysis(completed_project):
     (build/'completed.json').unlink()
     assert complete(build) == build/'completed.json'
     original = json.loads((source/'manifest.json').read_text())
-    assert original['schema_version'] == 5
-    assert original['tpm'] == {'multimap': 'error'}
+    assert original['schema_version'] == 6
+    assert original['tpm'] == {'multimap': 'error', 'representative': 'group'}
     assert (source/'expression/runs/A1.tsv.gz').is_file()
     odb_snapshot = json.loads((source/'odb/snapshot.json').read_text())
     assert odb_snapshot['reference_sha256s'] == []
@@ -85,7 +85,7 @@ def test_bundle_relocation_and_analysis(completed_project):
         assert run == second/'results/copied/downstream/copied'
         execute(second,run,'all',env)
         analysis.validate_outputs(run, analysis.load(run))
-        assert {r['species'] for r in read_tsv(run/'orthogroups/expression/tpm.tsv.gz')} == {'Alpha_plant_A1','Beta_sp-X_B1'}
+        assert {r['species'] for r in read_tsv(run/'orthogroups/expression/tpm.tsv.zst')} == {'Alpha_plant_A1','Beta_sp-X_B1'}
         assert not (run/'orthogroups/expression/runs/A1.qc.json').samefile(moved/'expression/runs/A1.qc.json')
         assert not events.exists()
     finally:
@@ -115,7 +115,7 @@ def test_bundle_rejects_missing_corrupt_and_escaping_paths(completed_project):
     with pytest.raises(ValueError,match='escapes bundle'): load_complete(dest,verify_files=False)
 
 
-@pytest.mark.parametrize('schema', [3, 4])
+@pytest.mark.parametrize('schema', [3, 4, 5])
 def test_unsupported_database_schema_is_rejected(tmp_path, schema):
     legacy = tmp_path / 'products'
     legacy.mkdir()
@@ -124,7 +124,7 @@ def test_unsupported_database_schema_is_rejected(tmp_path, schema):
     old['sha256'] = digest(old)
     write_json(manifest, old)
     for path in (legacy, manifest):
-        with pytest.raises(ValueError, match='unsupported database format: expected schema 5'):
+        with pytest.raises(ValueError, match='unsupported database format: expected schema 6'):
             load_complete(path)
     with pytest.raises(ValueError, match='build is incomplete'):
         load_complete(legacy.parent)

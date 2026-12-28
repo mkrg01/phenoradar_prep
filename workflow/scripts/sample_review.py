@@ -30,16 +30,10 @@ def sidecar(path, kind):
 @contextmanager
 def sample_guard(path, build, item, *, native=False):
     """Probe existing locks without creating any files during a preview."""
-    from dataset import workspace
     with ExitStack() as stack:
         worker = Path(build['config']['store']) / item['species'] / '.worker.lock'
         worker = owned_path(build['root'], worker.relative_to(Path(build['root'])))
         paths = [worker]
-        if native:
-            work = workspace(path, build, item)
-            paths.append(owned_path(path, work.relative_to(path) / '.native.lock'))
-            scratch = owned_path(path, work.relative_to(path) / 'output/transcriptome_assembly/tmp')
-            paths.extend(owned_path(path, lock.relative_to(path)) for lock in scratch.glob('*/.gg_active.lock'))
         for lock in paths:
             if lock.is_symlink():
                 raise ValueError(f'unsafe sample lock: {lock}')
@@ -52,7 +46,7 @@ def sample_guard(path, build, item, *, native=False):
 def jobs(path, build, runs=None):
     """Combine receipts, accounting and live array tasks, including pending retries."""
     from dataset import STAGES, workspace
-    from genegalleon_run import observation, scheduler_states
+    from mintx_run import observation, scheduler_states
     result, receipts, identifiers, unknown = {}, [], {}, set()
     items = build['items']
     for item in items:
@@ -147,14 +141,14 @@ def jobs(path, build, runs=None):
 
 def review(root, cfg, build_path, runs=None, exclude_failed=False, *,
            taxonomy_screen=None, exclude_taxonomy=None):
-    from dataset import load, item_products, cleanup_genegalleon
+    from dataset import load, item_products, cleanup_mintx
     path = catalog.path_at(root, build_path)
     if path.name == 'build.json':
         path = path.parent
     build = load(path)
     if Path(build['root']).resolve() != Path(root).resolve():
         raise ValueError('review build belongs to a different project')
-    catalog.matching_container(root, cfg, build)
+    catalog.matching_software(root, cfg, build)
     # A frozen build points to its private copy, so compare the source configuration.
     configured = catalog.yaml.safe_load(catalog.path_at(root, cfg['build_config']).read_text()).get('excluded_accessions')
     if not configured or catalog.path_at(root, configured) != catalog.path_at(root, cfg['excluded_accessions']):
@@ -221,9 +215,9 @@ def review(root, cfg, build_path, runs=None, exclude_failed=False, *,
             entry.update(status='conflict', reason=conflict)
         elif not current or any(current[k] != row[k] for k in catalog.ACCEPTED_FIELDS[:4]):
             entry.update(status='not_current_representative', reason='not_current_representative')
-        elif products.get('reference') and busco and entry['busco_complete_fraction'] < cfg['busco_threshold']:
+        elif products.get('reference') and busco and entry['busco_complete_fraction'] < cfg['completeness_threshold']:
             entry.update(status='busco_below_threshold', retained_accepted=retained,
-                         reason=f"busco_completeness_below_{cfg['busco_threshold']}")
+                         reason=f"busco_completeness_below_{cfg['completeness_threshold']}")
             allowed.append('exclude')
             if not retained or (exclude_failed and not complete):
                 entry['action'] = 'exclude'
@@ -257,7 +251,7 @@ def review(root, cfg, build_path, runs=None, exclude_failed=False, *,
                 entry.update(action='exclude', status='taxonomy_discordant', reason=reason)
         if 'exclude' in allowed:
             with sample_guard(path, build, item):
-                cleanup = cleanup_genegalleon(path, build, item, 'excluded', products,
+                cleanup = cleanup_mintx(path, build, item, 'excluded', products,
                                              apply=False, discard_reads=True)
             entry['reclaimable_bytes'] = cleanup['reclaimable_bytes']
             entry['cleanup_errors'] = cleanup['errors']
@@ -265,7 +259,7 @@ def review(root, cfg, build_path, runs=None, exclude_failed=False, *,
         report.append(entry)
     return dict(schema_version=1, kind='sample_review', root=str(Path(root).resolve()),
                 build_manifest=file_record(path / 'build.json'), selection_config=file_record(cfg['_path']),
-                inputs=before, samples=report, snapshots=snapshots, busco_threshold=cfg['busco_threshold'],
+                inputs=before, samples=report, snapshots=snapshots, completeness_threshold=cfg['completeness_threshold'],
                 taxonomy_screen=evidence, exclude_taxonomy=exclude_taxonomy)
 
 
@@ -285,11 +279,11 @@ def result_for(data, cfg, *, dry_run):
             if accepted.get(tid, {}).get('run') == run:
                 accepted.pop(tid)
     return dict(recorded_runs=recorded, excluded_runs=excluded, accepted_samples=len(accepted),
-                samples=data['samples'], dry_run=dry_run, busco_threshold=data['busco_threshold'])
+                samples=data['samples'], dry_run=dry_run, completeness_threshold=data['completeness_threshold'])
 
 
 def clean_excluded(path, build, samples):
-    from dataset import cleanup_genegalleon
+    from dataset import cleanup_mintx
     items = {item['row']['run']: item for item in build['items']}
     report = []
     states = jobs(path, build, {row['run'] for row in samples if row['action'] == 'exclude'})
@@ -301,7 +295,7 @@ def clean_excluded(path, build, samples):
             if states[item['species']]['activity']:
                 raise ValueError('sample has queued/running or unresolved jobs')
             with sample_guard(path, build, item):
-                cleanup = cleanup_genegalleon(path, build, item, 'excluded', {}, discard_reads=True)
+                cleanup = cleanup_mintx(path, build, item, 'excluded', {}, discard_reads=True)
         except (OSError, ValueError) as error:
             cleanup = dict(state='pending', errors=[{'error': str(error)}])
         report.append(dict(run=entry['run'], **cleanup))
@@ -358,7 +352,7 @@ def apply_review(root, cfg, data, *, plan_path=None, plan_record=None):
         write_json(target.with_suffix('.provenance.json'), dict(kind='reviewed_samples', created_at=now(),
                    build_manifest=data['build_manifest'], selection_config=data['selection_config'],
                    inputs=data['inputs'], recorded_runs=result['recorded_runs'], excluded_runs=result['excluded_runs'],
-                   busco_threshold=data['busco_threshold'], samples=data['samples'], taxonomy_screen=evidence,
+                   completeness_threshold=data['completeness_threshold'], samples=data['samples'], taxonomy_screen=evidence,
                    excluded_accessions=file_record(exclusion_path), accepted_samples=file_record(target)))
         # Commit the decision before deleting reads. A repeated application only retries cleanup.
         if plan_path:

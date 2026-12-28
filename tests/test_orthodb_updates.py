@@ -59,7 +59,7 @@ def test_refresh_imports_native_and_translation_without_old_mapping(dataset_proj
             Path(product[key]['path']).unlink()
     config = configure(root, **change)
     def forbidden(*args, **kwargs):
-        pytest.fail('OrthoDB refresh must not prepare GeneGalleon software')
+        pytest.fail('OrthoDB refresh must not prepare MinTx software')
     monkeypatch.setattr(dataset, 'resolve_software', forbidden)
     report = dataset.plan(root, config)[-1]
     assert all(row[stage] == 'reuse' for row in report for stage in dataset.STAGES)
@@ -92,7 +92,7 @@ def test_release_changes_remap_and_same_release_reuses_results(dataset_project, 
     events = root / 'mapping_events.txt'
     env['FAKE_ODB_LOG'] = str(events)
     def forbidden(*args, **kwargs):
-        pytest.fail('complete native products must not run GeneGalleon')
+        pytest.fail('complete native products must not run MinTx')
     monkeypatch.setattr(dataset, 'resolve_software', forbidden)
     sample_count = len(original['products'])
     for index, (version, batches) in enumerate([
@@ -308,3 +308,27 @@ def test_known_snapshot_supersedes_unknown_cache_on_retry(tmp_path):
 def test_reference_namespaces_are_distinct():
     assert reference_directory({'ncbi_tax_id': 3193}) == 'resources/orthodb/v12_3193'
     assert reference_directory({'version': 'v11', 'ncbi_tax_id': 3193}) == 'resources/orthodb/v11_3193'
+
+def test_mapper_392_release_directory_and_pin(tmp_path, fake_odb, monkeypatch):
+    """3.9.2 resolves v13 to v13-0 and uses odb13v0 as its work directory."""
+    from prepare_odb_reference import prepare
+    from run_odb_chunk import run
+    mapper = Path(fake_odb)
+    mapper.write_text(mapper.read_text().replace(
+        "root = Path(os.environ['ODBMAPPER_WORK']) / version",
+        "assert version in ('v13', 'odb13v0')\n"
+        "version = 'v13-0'\n"
+        "root = Path(os.environ['ODBMAPPER_WORK_BASE']) / 'odb13v0'"))
+    monkeypatch.setenv("ODBMAPPER_WORK_BASE", "/unused")
+    ref = tmp_path / "snapshot"
+    prepare(ref, command=str(mapper), version="v13")
+    marker = ref / "reference.json"
+    data = json.loads(marker.read_text())
+    assert data["mapper_directory"] == "odb13v0" and data["api_version"] == "v13-0"
+    protein = tmp_path / "Plant_A_protein.fa"
+    protein.write_text(">Plant_A_g1\nMK\n")
+    manifest = tmp_path / "manifest"
+    manifest.write_text(str(protein) + "\n")
+    run(manifest, marker, tmp_path / "mapped", tmp_path / "work", "chunk_000",
+        command=str(mapper), version="v13", jobs=1, batch_size=1)
+    assert (tmp_path / "mapped/chunk_000.og.annotations").is_file()

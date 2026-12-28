@@ -4,8 +4,7 @@
 
 Required taxonomy, OrthoDB, and KEGG references are prepared automatically under
 `resources/`. Completed snapshots are reused without automatic updates; keep
-their provenance with results. GeneGalleon manages upstream references such as
-BUSCO. The dating environment contains the [AngioCal fossil workbook](dating.md).
+their provenance with results. MinTx uses a [separate lineage index](configuration.md#shared-marker-references). The dating environment contains the [AngioCal fossil workbook](dating.md).
 
 ## Taxonomy reference
 

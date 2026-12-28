@@ -1,4 +1,4 @@
-"""Validate AMALGKIT taxids before freezing inputs or invoking GeneGalleon."""
+"""Validate AMALGKIT taxids before freezing inputs or invoking MinTx."""
 import subprocess
 
 import pytest
@@ -7,7 +7,7 @@ import yaml
 from common import read_tsv, write_tsv
 from dataset import load, plan, prepare, status, submit, worker
 from dataset_assets import identities
-from test_datasets import dataset_project, fake_genegalleon, native_events
+from test_datasets import dataset_project, fake_mintx, native_events
 
 
 RANK_FIELDS = ("taxid_domain", "taxid_kingdom", "taxid_phylum", "taxid_class",
@@ -127,7 +127,7 @@ def test_plan_rejects_invalid_rank_before_preparing_a_build(dataset_project):
 
 def test_build_preserves_source_and_passes_normalized_rank_to_worker(dataset_project):
     root = dataset_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     source = root / "input/rank_taxids.tsv"
     row = metadata_row(taxid_species="173386.0", taxid_family="4360.00")
     row["taxid"] = "173386.00"
@@ -143,17 +143,13 @@ def test_build_preserves_source_and_passes_normalized_rank_to_worker(dataset_pro
     assert (build / "source_metadata.tsv").read_bytes() == original
 
     submit(build, until="quant", dry_run=True)
-    staged = build / "work/genegalleon/Aldrovanda_vesiculosa_SRR1979677/input/amalgkit_metadata/Aldrovanda_vesiculosa_metadata.tsv"
-    assert read_tsv(staged) == frozen
-    worker(build, 1)
-    assert status(build)[0]["quant"] == "reuse"
-    assert source.read_bytes() == original
+    assert load(build)["items"][0]["row"] == frozen[0]
     assert (build / "source_metadata.tsv").read_bytes() == original
 
 
 def test_old_failed_build_checkpoints_survive_rank_normalization(dataset_project, monkeypatch):
     root = dataset_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     source = root / "input/rank_taxids.tsv"
     row = metadata_row(taxid_species="173386.0")
     write_tsv(source, list(row), [row])
@@ -165,11 +161,11 @@ def test_old_failed_build_checkpoints_survive_rank_normalization(dataset_project
     previous_manifest = (previous / "build.json").read_bytes()
     submit(previous, until="quant", dry_run=True)
     with monkeypatch.context() as failed_quant:
-        failed_quant.setenv("FAKE_GG_FAIL_QUANT", "1")
+        failed_quant.setenv("FAKE_MINTX_FAIL_BUSCO", "1")
         with pytest.raises(subprocess.CalledProcessError):
             worker(previous, 1)
     assert [status(previous)[0][stage] for stage in ("assembly", "busco", "quant")] == [
-        "reuse", "reuse", "pending"]
+        "reuse", "pending", "reuse"]
 
     cfg = yaml.safe_load(config.read_text())
     cfg["reuse_from"] = str(previous)
@@ -178,15 +174,12 @@ def test_old_failed_build_checkpoints_survive_rank_normalization(dataset_project
     write_tsv(source, list(row), [row])
     updated = prepare(root, "new_ranks", config, source)
     assert [status(updated)[0][stage] for stage in ("assembly", "busco", "quant")] == [
-        "reuse", "reuse", "pending"]
+        "reuse", "pending", "reuse"]
     assert read_tsv(updated / "metadata.tsv")[0]["taxid_species"] == "173386"
     assert read_tsv(updated / "metadata.tsv")[0]["taxid"] == "173386"
     submit(updated, until="quant", dry_run=True)
     worker(updated, 1)
     assert status(updated)[0]["quant"] == "reuse"
-    env = native_events(updated)[0]["env"]
-    assert env["GG_TRANSCRIPTOME_RUN_ASSEMBLY"] == "0"
-    assert env["GG_TRANSCRIPTOME_RUN_BUSCO_LONGEST_CDS"] == "0"
-    assert env["GG_TRANSCRIPTOME_RUN_AMALGKIT_QUANT"] == "1"
+    assert not native_events(updated)
     assert (previous / "build.json").read_bytes() == previous_manifest
     assert read_tsv(previous / "metadata.tsv")[0]["taxid_species"] == "173386.0"

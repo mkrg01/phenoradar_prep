@@ -4,6 +4,7 @@ channels:
   - nodefaults
 dependencies:
   - python=3.12
+  - zstandard
   - pandas=2.2.3
   - ete4=4.3.0
   - brotli-python

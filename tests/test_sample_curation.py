@@ -11,13 +11,13 @@ import yaml
 import dataset
 import metadata_catalog as catalog
 from common import read_tsv, write_tsv
-from test_datasets import dataset_project, fake_genegalleon, native_events
+from test_datasets import dataset_project, fake_mintx, native_events
 
 
 @pytest.fixture
 def sample_project(dataset_project):
     root = dataset_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     rows = read_tsv(root / 'input/metadata.tsv')
     for row in rows:
         row.update(bioproject='P1', sample_group='leaf', exclusion='no', total_bases='100', lib_layout='paired')
@@ -30,6 +30,7 @@ def sample_project(dataset_project):
     write_tsv(root / 'config/excluded_accessions.tsv', ['accession', 'reason'], [])
     build_config = root / 'config/build.yaml'
     build_settings = yaml.safe_load(build_config.read_text())
+    build_settings['mintx']['completeness_threshold'] = 0.5
     build_settings.update(name='leaf', excluded_accessions='config/excluded_accessions.tsv', metadata_selection=selection)
     build_config.write_text(yaml.safe_dump(build_settings))
     cfg = catalog.configuration(root, build_config)
@@ -44,12 +45,12 @@ def finish(build, index):
 
 def test_busco_failures_are_excluded_while_completed_passing_samples_are_adopted(sample_project, monkeypatch):
     root, cfg, build = sample_project
-    monkeypatch.setenv('FAKE_GG_LOW_BUSCO', '1')
+    monkeypatch.setenv('FAKE_MINTX_LOW_BUSCO', '1')
     dataset.worker(build, 1)
-    monkeypatch.delenv('FAKE_GG_LOW_BUSCO')
+    monkeypatch.delenv('FAKE_MINTX_LOW_BUSCO')
     dataset.worker(build, 1)
     finish(build, 2)
-    monkeypatch.setenv('FAKE_GG_FAIL_ASSEMBLY', '1')
+    monkeypatch.setenv('FAKE_MINTX_FAIL_ASSEMBLY', '1')
     with pytest.raises(subprocess.CalledProcessError): dataset.worker(build, 3)
     before = (root / 'input/metadata.tsv').read_bytes()
     exclusions = (root / 'config/excluded_accessions.tsv').read_bytes()
@@ -61,7 +62,7 @@ def test_busco_failures_are_excluded_while_completed_passing_samples_are_adopted
     assert preview['samples'][0]['busco_complete'] == 0
     assert preview['samples'][0]['status'] == 'busco_below_threshold'
     assert preview['samples'][2]['status'] == 'incomplete'
-    assert preview['busco_threshold'] == 0.5
+    assert preview['completeness_threshold'] == 0.5
     assert not (build / 'completed.json').exists()
     result = catalog.record_successes(root, cfg, build)
     assert result['recorded_runs'] == ['B1']
@@ -88,9 +89,9 @@ def test_busco_failures_are_excluded_while_completed_passing_samples_are_adopted
 
 def test_exact_threshold_passes_and_later_threshold_change_does_not_revoke_adoption(sample_project, monkeypatch):
     root, cfg, build = sample_project
-    monkeypatch.setenv('FAKE_GG_HALF_BUSCO', '1')
+    monkeypatch.setenv('FAKE_MINTX_HALF_BUSCO', '1')
     dataset.worker(build, 1)
-    monkeypatch.delenv('FAKE_GG_HALF_BUSCO')
+    monkeypatch.delenv('FAKE_MINTX_HALF_BUSCO')
     dataset.worker(build, 1)
     result = catalog.record_successes(root, cfg, build, runs=['A1'])
     assert result['recorded_runs'] == ['A1']
@@ -99,7 +100,7 @@ def test_exact_threshold_passes_and_later_threshold_change_does_not_revoke_adopt
     assert result['samples'][0]['busco_total'] == 2
     evidence = (root / cfg['accepted_samples']).read_bytes()
     definition = yaml.safe_load(cfg['_path'].read_text())
-    definition['metadata_selection']['busco_threshold'] = 0.75
+    definition['metadata_selection']['completeness_threshold'] = 0.75
     cfg['_path'].write_text(yaml.safe_dump(definition))
     cfg = catalog.configuration(root, cfg['_path'])
     result = catalog.record_successes(root, cfg, build, runs=['A1'])
@@ -126,17 +127,17 @@ def test_exclusion_replaces_same_taxid_and_new_build_automatically_reuses_partia
         sample_project, monkeypatch, exclusion_mode):
     root, cfg, old = sample_project
     finish(old, 1)
-    monkeypatch.setenv('FAKE_GG_FAIL_BUSCO', '1')
+    monkeypatch.setenv('FAKE_MINTX_FAIL_BUSCO', '1')
     with pytest.raises(subprocess.CalledProcessError): dataset.worker(old, 2)
-    monkeypatch.delenv('FAKE_GG_FAIL_BUSCO')
+    monkeypatch.delenv('FAKE_MINTX_FAIL_BUSCO')
     frozen = (old / 'build.json').read_bytes()
     if exclusion_mode == 'manual':
         write_tsv(root / 'config/excluded_accessions.tsv', ['accession', 'reason'],
                   [{'accession': 'G1', 'reason': 'unusable_reads'}])
     else:
-        monkeypatch.setenv('FAKE_GG_LOW_BUSCO', '1')
+        monkeypatch.setenv('FAKE_MINTX_LOW_BUSCO', '1')
         dataset.worker(old, 3)
-        monkeypatch.delenv('FAKE_GG_LOW_BUSCO')
+        monkeypatch.delenv('FAKE_MINTX_LOW_BUSCO')
     result = catalog.record_successes(root, cfg, old)
     assert result['excluded_runs'] == (['G1'] if exclusion_mode == 'busco' else [])
     rows = read_tsv(root / 'input/metadata.tsv')
@@ -159,7 +160,7 @@ def test_exclusion_replaces_same_taxid_and_new_build_automatically_reuses_partia
     assert json.loads((second / 'jobs/0001_sample.indices.json').read_text()) == [2, 3]
     finish(second, 2)
     finish(second, 3)
-    assert len(native_events(second)) == 2
+    assert len(native_events(second)) == 1
     assert {r['run'] for r in read_tsv(dataset.materialize(second) / 'metadata.tsv')} == {'A1', 'B1', 'G2'}
 
 
@@ -170,7 +171,7 @@ def test_busco_exclusion_preserves_manual_decisions_and_custom_columns(sample_pr
         bioproject='P9', reason='misidentified', source_build='historical', reviewer='curator').items()
         if key in fields}
     write_tsv(root / cfg['excluded_accessions'], fields, [manual])
-    monkeypatch.setenv('FAKE_GG_LOW_BUSCO', '1')
+    monkeypatch.setenv('FAKE_MINTX_LOW_BUSCO', '1')
     finish(build, 1)
     before = (root / cfg['excluded_accessions']).read_bytes()
     preview = catalog.record_successes(root, cfg, build, runs=['A1'], dry_run=True)
@@ -188,7 +189,7 @@ def test_busco_exclusion_preserves_manual_decisions_and_custom_columns(sample_pr
 
 def test_record_subset_only_excludes_requested_busco_failures(sample_project, monkeypatch):
     root, cfg, build = sample_project
-    monkeypatch.setenv('FAKE_GG_LOW_BUSCO', '1')
+    monkeypatch.setenv('FAKE_MINTX_LOW_BUSCO', '1')
     for index in (1, 2):
         dataset.worker(build, index)
     result = catalog.record_successes(root, cfg, build, runs=['B1'])
@@ -199,28 +200,21 @@ def test_record_subset_only_excludes_requested_busco_failures(sample_project, mo
     assert [row['accession'] for row in read_tsv(root / cfg['excluded_accessions'])] == ['B1', 'A1']
 
 
-def test_busco_passing_sample_waits_for_quantification_before_adoption(sample_project, monkeypatch):
+def test_incomplete_markers_block_adoption_even_when_tpm_is_ready(sample_project, monkeypatch):
     root, cfg, build = sample_project
-    monkeypatch.setenv('FAKE_GG_FAIL_QUANT', '1')
-    with pytest.raises(subprocess.CalledProcessError): finish(build, 1)
-    result = catalog.record_successes(root, cfg, build, runs=['A1'])
-    assert result['recorded_runs'] == result['excluded_runs'] == []
-    assert result['samples'][0]['status'] == 'incomplete'
-    assert read_tsv(root / cfg['accepted_samples']) == []
-    assert read_tsv(root / cfg['excluded_accessions']) == []
-    monkeypatch.delenv('FAKE_GG_FAIL_QUANT')
-    finish(build, 1)
-    result = catalog.record_successes(root, cfg, build, runs=['A1'])
-    assert result['recorded_runs'] == ['A1']
-    assert result['excluded_runs'] == []
+    monkeypatch.setenv("FAKE_MINTX_FAIL_BUSCO", "1")
+    with pytest.raises(subprocess.CalledProcessError):
+        finish(build, 1)
+    assert dataset.status(build)[0]['quant'] == 'reuse'
+    assert not catalog.record_successes(root, cfg, build)['recorded_runs']
 
 
 def test_memory_retry_changes_internal_tool_budget_and_preserves_successful_sample(sample_project, monkeypatch):
     root, cfg, build = sample_project
     finish(build, 1)
-    monkeypatch.setenv('FAKE_GG_FAIL_ASSEMBLY', '1')
+    monkeypatch.setenv('FAKE_MINTX_FAIL_ASSEMBLY', '1')
     with pytest.raises(subprocess.CalledProcessError): dataset.worker(build, 2)
-    monkeypatch.delenv('FAKE_GG_FAIL_ASSEMBLY')
+    monkeypatch.delenv('FAKE_MINTX_FAIL_ASSEMBLY')
     resources = root / 'retry.yaml'
     resources.write_text('slurm:\n  per_job_resources:\n    sample:\n      cpus: 8\n      mem_gb: 256\n')
     commands = dataset.submit(build, until='quant', dry_run=True, resources=resources)
@@ -228,12 +222,11 @@ def test_memory_retry_changes_internal_tool_budget_and_preserves_successful_samp
     assert '--array=1-2' in commands[0]
     monkeypatch.setenv('SLURM_CPUS_PER_TASK', '8')
     monkeypatch.setenv('SLURM_MEM_PER_NODE', '256000')
-    monkeypatch.setenv('GG_MEM_TOTAL_GB', '12')
     dataset.worker(build, 2)
-    budgets = native_events(build)[-1]['budgets']
-    assert budgets == {'GG_TASK_CPUS': '8', 'GG_MEM_TOTAL_GB': '250', 'GG_MEM_TOOL_GB': '246'}
+    args = native_events(build)[-1]['args']
+    assert args[args.index('-t') + 1] == '8'
     dataset.worker(build, 1)
-    assert sum(e['species'] == 'Alpha_plant' for e in native_events(build)) == 1
+    assert sum(e['species'] == 'Alpha_plant_A1' for e in native_events(build)) == 1
     assert read_tsv(root / 'config/excluded_accessions.tsv') == []
 
 
@@ -276,7 +269,7 @@ def test_adoption_serializes_with_metadata_updates_when_tables_have_different_di
         sample_project, monkeypatch, low_busco):
     from dataset_assets import locked
     root, cfg, build = sample_project
-    monkeypatch.setenv('FAKE_GG_LOW_BUSCO', '1' if low_busco else '')
+    monkeypatch.setenv('FAKE_MINTX_LOW_BUSCO', '1' if low_busco else '')
     finish(build, 1)
     before = (root / cfg['excluded_accessions']).read_bytes()
     with locked((root / cfg['previous_metadata']).parent / '.metadata.lock'):
@@ -291,38 +284,31 @@ def test_changed_assembly_settings_prevent_automatic_reuse(sample_project):
     config = root / 'config/build.yaml'
     definition = yaml.safe_load(config.read_text())
     definition.update(reuse_from='auto')
-    definition['genegalleon'].setdefault('settings', {})['assembly_method'] = 'Trinity'
+    definition['mintx']['max_reads'] = 1000
     config.write_text(yaml.safe_dump(definition))
     assert dataset.plan(root, config, name='changed')[-1][0]['assembly'] == 'pending'
 
 
 def test_auto_reuse_merges_matching_stages_and_records_each_source(sample_project, monkeypatch):
     root, cfg, old = sample_project
-    monkeypatch.setenv('FAKE_GG_FAIL_BUSCO', '1')
+    monkeypatch.setenv('FAKE_MINTX_FAIL_BUSCO', '1')
     with pytest.raises(subprocess.CalledProcessError): dataset.worker(old, 1)
-    monkeypatch.delenv('FAKE_GG_FAIL_BUSCO')
+    monkeypatch.delenv('FAKE_MINTX_FAIL_BUSCO')
     config = root / 'config/build.yaml'
     definition = yaml.safe_load(config.read_text()); definition['reuse_from'] = str(old)
     config.write_text(yaml.safe_dump(definition))
-    providers = {}
-    for stage in ('busco', 'quant'):
-        provider = dataset.prepare(root, stage + '_provider', config)
-        dataset.submit(provider, until='quant', dry_run=True)
-        if stage == 'busco':
-            monkeypatch.setenv('FAKE_GG_FAIL_QUANT', '1')
-            with pytest.raises(subprocess.CalledProcessError): dataset.worker(provider, 1)
-            monkeypatch.delenv('FAKE_GG_FAIL_QUANT')
-        else:
-            dataset.worker(provider, 1)
-        providers[stage] = provider
+    provider = dataset.prepare(root, 'marker_provider', config)
+    dataset.submit(provider, until='quant', dry_run=True)
+    dataset.worker(provider, 1)
+    assert not native_events(provider)
     definition['reuse_from'] = 'auto'
     config.write_text(yaml.safe_dump(definition))
     merged = dataset.prepare(root, 'merged', config)
     manifest = dataset.load(merged)
     products = dataset.item_products(manifest, manifest['items'][0])
     assert all(products[key] for key in ('reference', 'busco', 'quant'))
-    for stage in ('busco', 'quant'):
-        assert products[stage]['provenance']['reused_from']['path'] == str(providers[stage] / 'build.json')
+    assert products['busco']['provenance']['reused_from']['path'] == str(provider / 'build.json')
+    assert products['quant']['provenance']['reused_from']['path'] == str(old / 'build.json')
 
 
 def test_partial_stage_reuse_can_publish_a_completed_database(sample_project, fake_odb,

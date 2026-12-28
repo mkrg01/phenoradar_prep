@@ -1,107 +1,64 @@
-"""Read-processing reports distinguish execution evidence from requested settings."""
-import json
-
+"""Resolve read paths from the compute node without requiring the NIG mount."""
 import pytest
 
-from common import write_tsv
-from read_processing import collect, summary
-from sample_processing import native_processing
+import mintx_reads as reads
+
+ROW = {"run": "DRR016127", "experiment": "DRX014496"}
 
 
-def read_evidence(output, native, run, source, counts=None, **extra):
-    directory = output / 'amalgkit_getfastq' / native
-    directory.mkdir(parents=True, exist_ok=True)
-    manifest = directory / 'getfastq_completion.json'
-    manifest.write_text(json.dumps({'schema_version': 4, 'status': 'complete',
-                                   'read_source': source, 'runs': [{'run': run, 'status': 'complete'}],
-                                   **extra}))
-    if counts is not None:
-        row = {'run': run, **counts}
-        write_tsv(directory / run / 'getfastq_stats.tsv', list(row), [row])
-    return manifest
+def test_dra_by_experiment_then_remote(tmp_path, monkeypatch):
+    config = {"reads": "auto", "sra_roots": [tmp_path]}
+    archive = tmp_path / "sra/ByExp/sra/DRX/DRX014/DRX014496/DRR016127/DRR016127.sra"
+    archive.parent.mkdir(parents=True)
+    archive.write_bytes(b"test")
+    monkeypatch.setattr(reads, "experiment_for", lambda run: pytest.fail("unexpected network"))
+    assert reads.resolve_reads(ROW, config, tmp_path) == (["-i", str(archive)], "local_sra")
+    config["reads"] = "local"
+    with pytest.raises(ValueError, match="no local"):
+        reads.resolve_reads({"run": ROW["run"]}, config, tmp_path)
+    config["reads"] = "auto"
+    monkeypatch.setattr(reads, "experiment_for", lambda run: ROW["experiment"])
+    assert reads.resolve_reads({"run": ROW["run"]}, config, tmp_path)[1] == "local_sra"
+    archive.unlink()
+    assert reads.resolve_reads(ROW, config, tmp_path)[1] == "public_auto"
 
 
-@pytest.mark.parametrize('source,counts,expected', [
-    ('amalgkit', {'num_fastp_in': 100, 'num_written': 100}, ('amalgkit', 'yes')),
-    ('amalgkit', {'num_fastp_in': 0, 'num_written': 100}, ('amalgkit', 'no')),
-    ('amalgkit', None, ('amalgkit', 'unknown')),
-    ('amalgkit', {'num_fastp_in': 'nan', 'num_written': 100}, ('amalgkit', 'unknown')),
-    ('public-original', {'num_written': 100, 'bp_fastp_in': 10000, 'bp_fastp_out': 10000},
-     ('genegalleon_fallback', 'no')),
-    ('public-original', {'num_fastp_in': 100, 'num_written': 100}, ('genegalleon_fallback', 'yes')),
-])
-def test_collect_uses_fastp_read_counts_not_fallback_base_placeholders(tmp_path, source, counts, expected):
-    read_evidence(tmp_path, 'Plant', 'SRR1', source, counts)
-    assert collect(tmp_path, 'Plant', 'SRR1') == dict(zip(
-        ('read_acquisition_method', 'fastp_applied'), expected))
+@pytest.mark.parametrize("mode,provider", [("auto","auto"), ("remote","auto"), ("ddbj","ddbj"),
+                                           ("ena","ena"), ("sra","sra")])
+def test_portable_public_inputs(tmp_path, mode, provider):
+    args, method = reads.resolve_reads(ROW, {"reads": mode, "sra_roots": []}, tmp_path)
+    assert args[:4] == ["-i", ROW["run"], "--read-source", provider]
+    assert method == "public_" + provider
 
 
-@pytest.mark.parametrize('applied,expected', [(True, 'yes'), (False, 'no'), ('unknown', 'unknown'), ('partial', 'unknown')])
-def test_explicit_preprocessing_status_is_independent_of_fallback(tmp_path, applied, expected):
-    read_evidence(tmp_path, 'Plant', 'SRR1', 'public-original', fastp_applied=applied)
-    assert collect(tmp_path, 'Plant', 'SRR1')['fastp_applied'] == expected
+def test_private_files_are_never_downloaded(tmp_path):
+    path = tmp_path / "run.sra"
+    path.write_bytes(b"local")
+    row = dict(ROW, private_file="yes", lib_layout="paired", read1_path=str(path))
+    assert reads.resolve_reads(row, {}, tmp_path)[0] == ["-i", str(path)]
+    row.update(read1_path=str(tmp_path / "r1.fastq"))
+    with pytest.raises(ValueError):
+        reads.resolve_reads(row, {}, tmp_path)
 
 
-@pytest.mark.parametrize('change', ['missing', 'corrupt', 'unfinished', 'wrong_run', 'duplicate_run'])
-def test_missing_or_ineligible_evidence_stays_unknown(tmp_path, change):
-    path = read_evidence(tmp_path, 'Plant', 'SRR1', 'amalgkit', {'num_fastp_in': 100})
-    if change == 'missing':
-        path.unlink()
-    elif change == 'corrupt':
-        path.write_text('not json')
-    else:
-        data = json.loads(path.read_text())
-        if change == 'unfinished':
-            data['status'] = 'running'
-        elif change == 'wrong_run':
-            data['runs'][0]['run'] = 'SRR2'
-        else:
-            data['runs'] *= 2
-        path.write_text(json.dumps(data))
-    assert set(collect(tmp_path, 'Plant', 'SRR1').values()) == {'unknown'}
+@pytest.mark.parametrize("run", ["../run", "SRR", "DRR123/4", "--exec"])
+def test_only_public_accessions(run, tmp_path):
+    with pytest.raises(ValueError):
+        reads.resolve_reads({"run": run}, {"reads": "auto"}, tmp_path)
+
+def test_private_paired_sra_is_one_file():
+    row = dict(lib_layout="paired", read1_path="/reads/one.sra")
+    assert reads.private_keys(row) == ["read1_path"]
+    with pytest.raises(ValueError, match="only"):
+        reads.private_keys(dict(row, read2_path="r2.fastq"))
 
 
-def test_unrecognized_fallback_schema_does_not_assume_no_fastp(tmp_path):
-    read_evidence(tmp_path, 'Plant', 'SRR1', 'public-original', schema_version=5)
-    assert collect(tmp_path, 'Plant', 'SRR1')['fastp_applied'] == 'unknown'
-
-
-def test_stage_reports_can_differ_without_mixing_generating_releases():
-    common = {'genegalleon_version': '1.0.0'}
-    assembly = {'read_acquisition_method': 'amalgkit', 'fastp_applied': 'yes'}
-    quant = {'read_acquisition_method': 'genegalleon_fallback', 'fastp_applied': 'no'}
-    # A reused reference can carry an old quant record; the new quant product
-    # supplies the authoritative record for that stage.
-    original = {**common, 'read_processing': {'assembly': assembly, 'quant': assembly}}
-    products = {'reference': {'provenance': {'processing': original}},
-                'busco': {'provenance': {'processing': original}},
-                'quant': {'provenance': {'processing': {**common, 'read_processing': {'quant': quant}}}}}
-    processing = native_processing(products)
-    assert processing['read_processing'] == {'assembly': assembly, 'quant': quant}
-    assert summary(processing) == {'read_acquisition_method': 'mixed', 'fastp_applied': 'mixed'}
-    assert original['read_processing']['quant'] == assembly
-    assert summary({'read_processing': {'assembly': assembly}}) == {
-        'read_acquisition_method': 'unknown', 'fastp_applied': 'unknown'}
-
-
-def test_partial_reuse_merge_keeps_stage_providers_and_read_records():
-    from build_stage_reuse import merge
-    common = {'genegalleon_version': '1.0.0'}
-    assembly = {'read_acquisition_method': 'amalgkit', 'fastp_applied': 'yes'}
-    quant = {'read_acquisition_method': 'genegalleon_fallback', 'fastp_applied': 'no'}
-    reference = {'cds': {'sha256': 'cds'}, 'provenance': {
-        'processing': {**common, 'read_processing': {'assembly': assembly}}}}
-    busco = {'full': {'sha256': 'busco'}, 'provenance': {'processing': common}}
-    quantified = {'abundance': {'sha256': 'quant'}, 'provenance': {
-        'processing': {**common, 'read_processing': {'quant': quant}}}}
-    partial = {'kind': 'stages', 'products': {'reference': reference, 'busco': busco, 'quant': None}}
-    complete = {'kind': 'stages', 'products': {'reference': reference, 'busco': dict(busco), 'quant': quantified}}
-    for entry in (partial, complete):
-        entry['processing'] = native_processing(entry['products'])
-    selected = {'sample': partial}
-    merge(selected, 'sample', complete)
-    assert selected['sample']['products']['busco'] is busco
-    assert selected['sample']['products']['quant'] is quantified
-    assert selected['sample']['processing']['read_processing'] == {'assembly': assembly, 'quant': quant}
-    assert summary(selected['sample']['processing']) == {
-        'read_acquisition_method': 'mixed', 'fastp_applied': 'mixed'}
+@pytest.mark.parametrize("value", ["", " tpm=nan", " tpm=-1", " tpm=1 tpm=2"])
+def test_bad_header_weight(tmp_path, value):
+    from common import atomic_writer
+    from analysis_validation import validate_alignment
+    path = tmp_path / "OG.faa.zst"
+    with atomic_writer(path) as out:
+        print(">Plant_one_SRR1_g42" + value + "\nAV-", file=out)
+    with pytest.raises(ValueError, match="TPM"):
+        validate_alignment(path, {"Plant_one_SRR1"})

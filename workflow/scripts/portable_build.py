@@ -46,8 +46,8 @@ def manifest_data(path, consume=False, validate=False):
         if identity != stat_identity(path):
             raise ValueError(f'file changed while reading database manifest: {path}')
     if validate:
-        if data.get('kind') != 'completed_build' or data.get('schema_version') != 5:
-            raise ValueError('unsupported database format: expected schema 5; prepare a new build from metadata')
+        if data.get('kind') != 'completed_build' or data.get('schema_version') != 6:
+            raise ValueError('unsupported database format: expected schema 6; prepare a new build from metadata')
         if not checked:
             if digest({k: v for k, v in data.items() if k != 'sha256'}) != data.get('sha256'):
                 raise ValueError('build completion record changed')
@@ -119,6 +119,13 @@ def load_products(path, data, verify_files=True):
         return copy.deepcopy(stored)
 
     bound['mapping'] = bind(bound['mapping'])
+    bound['screened'] = copy.deepcopy(data.get('screened', {}))
+    for species, rejected in bound['screened'].items():
+        if species in bound['products'] or rejected['row']['analysis_sample_id'] != species:
+            raise ValueError('invalid screened sample identity')
+        for stage, field in [('reference', 'cds'), ('quant', 'abundance'), ('busco', 'full')]:
+            stage_data = rejected['products'][stage]
+            stage_data[field] = bind(stage_data[field])
     for species, product in bound['products'].items():
         from sample_identity import annotate
         product['row'] = dict(product['row'])
@@ -161,6 +168,16 @@ def publish_products(build, data):
             raise ValueError('existing products belong to a different build')
         if any(existing[key] != data[key] for key in ('lineage', 'translation', 'odb', 'excluded_runs')):
             raise ValueError('existing products have different build settings')
+        if existing.get('completeness_threshold') != data.get('completeness_threshold'):
+            raise ValueError('existing database has a different completeness threshold')
+        if set(existing.get('screened', {})) != set(data.get('screened', {})):
+            raise ValueError('existing database has different screened samples')
+        for name, sample in data.get('screened', {}).items():
+            previous = existing['screened'][name]
+            if sample['row'] != previous['row'] or any(
+                    content_sha256(sample['products'][key][field]) != content_sha256(previous['products'][key][field])
+                    for key, field in [('reference', 'cds'), ('quant', 'abundance'), ('busco', 'full')]):
+                raise ValueError('existing screened sample products differ')
         if existing.get('tpm') != data.get('tpm'):
             raise ValueError('existing database has a different TPM policy')
         if set(existing['products']) != set(data['products']):
@@ -284,6 +301,17 @@ def publish_products(build, data):
             if key in data:
                 portable[key] = copy.deepcopy(data[key])
         portable['tpm'] = copy.deepcopy(data['tpm'])
+        if 'completeness_threshold' in data:
+            portable['completeness_threshold'] = data['completeness_threshold']
+            qc = Path(data.get('bundle_root', build)) / 'qc/completeness.tsv'
+            add(record(qc), 'qc/completeness.tsv')
+        portable['screened'] = copy.deepcopy(data.get('screened', {}))
+        for species, rejected in portable['screened'].items():
+            for stage, field in [('reference', 'cds'), ('quant', 'abundance'), ('busco', 'full')]:
+                product = rejected['products'][stage]
+                entry = product[field]
+                suffix = '.gz' if entry['path'].endswith('.gz') else ''
+                product[field] = add(entry, Path('screened') / species / (field + suffix))
         from sample_processing import write_summary
         write_summary(staging / 'sample_processing.tsv', dict(data, products=products))
         created('sample_processing.tsv')

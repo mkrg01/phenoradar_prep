@@ -148,7 +148,7 @@ def prepare(metadata, busco, cds_dir, quant_dir, taxonomy_db, outdir,
               "selected_samples": selected["species"].nunique(),
               "missing_busco_species": missing_busco,
               "missing_busco_runs": int(meta[busco_key].isin(missing_busco).sum()),
-              "busco_threshold": threshold, "requested_species": requested, "unknown_taxids": unknown,
+              "completeness_threshold": threshold, "requested_species": requested, "unknown_taxids": unknown,
               "metadata": file_record(metadata), "busco": file_record(busco),
               "taxonomy": file_record(taxonomy_db)}
     write_json(out / "selection.json", report)

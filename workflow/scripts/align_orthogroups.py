@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 
 from busco_phylogeny import fasta_records
+from sequence_expression import abundance
 from mapping_tables import load_tables, read_species
 from common import existing_product, atomic_writer, file_record, now, read_tsv, species_from_gene_id, write_json
 
@@ -27,7 +28,8 @@ def validate_protein(gene, sequence):
 
 def collect(samples, mapping, protein_dir, outdir):
     """Read each species once, with at most 64 OG FASTA files open at a time."""
-    species = {r["species"]: r["odb_species"] for r in read_tsv(samples)}
+    rows = {r["species"]: r for r in read_tsv(samples)}
+    species = {name: row["odb_species"] for name, row in rows.items()}
     outdir = Path(outdir)
     outdir.parent.mkdir(parents=True, exist_ok=True)
     sources = []
@@ -48,6 +50,7 @@ def collect(samples, mapping, protein_dir, outdir):
                         raise ValueError('orthogroup IDs must be safe, nonempty filename components')
                     groups.update(ogs)
                 source = existing_product(Path(protein_dir) / f"{odb_name}_protein.fa")
+                weights = dict(abundance(rows[name])) if "abundance" in rows[name] else None
                 seen = set()
                 for gene, sequence in fasta_records(source):
                     if gene in seen:
@@ -59,6 +62,9 @@ def collect(samples, mapping, protein_dir, outdir):
                     if species_from_gene_id(gene) != name:
                         raise ValueError(f"gene ID species differs from mapping/protein species: {gene}: {name}")
                     validate_protein(gene, sequence)
+                    if weights is not None and gene not in weights:
+                        raise ValueError(f"missing TPM for mapped protein: {gene}")
+                    tag = "" if weights is None else f" tpm={weights[gene]}"
                     for og in gene_groups:
                         handle = handles.pop(og, None)
                         if handle is None:
@@ -66,7 +72,7 @@ def collect(samples, mapping, protein_dir, outdir):
                                 handles.popitem(last=False)[1].close()
                             handle = open(staging / f"{og}.faa", "a", encoding="utf-8")
                         handles[og] = handle
-                        handle.write(f">{gene}\n{sequence}\n")
+                        handle.write(f">{gene}{tag}\n{sequence}\n")
                 if assignments:
                     raise ValueError(f"mapped protein missing from {source}: {next(iter(assignments))}")
                 sources.append(file_record(source))
@@ -83,8 +89,17 @@ def collect(samples, mapping, protein_dir, outdir):
             shutil.rmtree(outdir)
         staging.replace(outdir)
 
+def with_headers(path):
+    records, headers = [], {}
+    for header, sequence in fasta_records(path, full_header=True):
+        gene = header.split()[0]
+        records.append((gene, sequence))
+        headers[gene] = header
+    return records, headers
+
+
 def align(fasta, output, provenance, threads=1, command="famsa", trimal_mode=None, trimal_command="trimal"):
-    inputs = list(fasta_records(fasta))
+    inputs, headers = with_headers(fasta)
     original = dict(inputs)
     if not inputs or len(original) != len(inputs):
         raise ValueError("OG FASTA must contain unique, nonempty gene IDs")
@@ -121,7 +136,7 @@ def align(fasta, output, provenance, threads=1, command="famsa", trimal_mode=Non
         records = dict(records)
     with atomic_writer(output) as handle:
         for gene, _ in inputs:
-            handle.write(f">{gene}\n{records[gene]}\n")
+            handle.write(f">{headers[gene]}\n{records[gene]}\n")
     write_json(provenance, {
         "created_at": now(), "input": file_record(fasta), "alignment": file_record(output),
         "sequences": len(inputs), "sites": len(next(iter(records.values()))),
@@ -144,10 +159,11 @@ def trim_existing(output, provenance, mode, command):
     """Upgrade a verified completed untrimmed alignment without repeating FAMSA."""
     output, provenance = Path(output), Path(provenance)
     report = json.loads(provenance.read_text())
-    records, trimming = trim_alignment(list(fasta_records(output)), output.parent, mode, command)
+    inputs, headers = with_headers(output)
+    records, trimming = trim_alignment(inputs, output.parent, mode, command)
     with atomic_writer(output) as handle:
         for name, sequence in records:
-            handle.write(f'>{name}\n{sequence}\n')
+            handle.write(f'>{headers[name]}\n{sequence}\n')
     report.update(alignment=file_record(output), sites=trimming['sites'], trimming=trimming)
     write_json(provenance, report)
 

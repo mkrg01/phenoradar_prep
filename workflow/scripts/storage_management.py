@@ -42,21 +42,21 @@ def job_entries(path, manifest, kind):
                 continue
             sample_status = Path(path) / 'jobs/status' / f"{item['species']}.sample.json"
             if sample_status.is_file():
-                yield {'kind': 'genegalleon', 'job': item['species'], 'stage': 'sample',
+                yield {'kind': 'mintx', 'job': item['species'], 'stage': 'sample',
                        'work_dir': str(work), 'status': str(sample_status),
                        'receipt': str(Path(path) / 'jobs/cleanup' / f"{item['species']}.sample.json")}
                 continue
             for stage in STAGES:
                 status = Path(path) / 'jobs/status' / f"{item['species']}.{stage}.json"
                 if status.is_file():
-                    yield {'kind': 'genegalleon', 'job': item['species'], 'stage': stage,
+                    yield {'kind': 'mintx', 'job': item['species'], 'stage': stage,
                            'work_dir': str(work), 'status': str(status),
                            'receipt': str(Path(path) / 'jobs/cleanup' / f"{item['species']}.{stage}.json")}
 
 
 def entry_state(entry, keep):
     job = read(entry['status'])
-    sample = entry['kind'] == 'genegalleon' and entry['stage'] == 'sample'
+    sample = entry['kind'] == 'mintx' and entry['stage'] == 'sample'
     if sample:
         entry['job_state'] = job.get('state', 'unknown')
     incomplete = sample and job.get('state') in {'failed', 'interrupted', 'running'}
@@ -70,10 +70,10 @@ def entry_state(entry, keep):
         if result.get('state') == 'pending':
             entry['errors'] = result.get('errors', [])
             return 'pending'
-        if entry['kind'] == 'genegalleon':
+        if entry['kind'] == 'mintx':
             if not incomplete:
-                from genegalleon_run import runtime_directory
-                from genegalleon_cleanup import POLICY_VERSION
+                from mintx_run import runtime_directory
+                from mintx_run import POLICY_VERSION
                 runtime = runtime_directory(entry['work_dir'])
                 if sample and result.get('completed_sample_cleanup') != POLICY_VERSION:
                     return 'available'
@@ -81,11 +81,10 @@ def entry_state(entry, keep):
                     return 'available'
                 return result.get('state', 'unknown')
     if incomplete:
-        from genegalleon_run import runtime_directory
-        scratch = Path(entry['work_dir']) / 'output/transcriptome_assembly/tmp'
-        return 'available' if any(p.exists() or p.is_symlink()
-                                  for p in (scratch, runtime_directory(entry['work_dir']))) else 'complete'
-    if entry['kind'] != 'genegalleon':
+        from mintx_run import runtime_directory
+        scratch = runtime_directory(entry['work_dir'])
+        return 'available' if scratch.exists() or scratch.is_symlink() else 'complete'
+    if entry['kind'] != 'mintx':
         base = Path(entry['work_dir'])
         scratch = Path(job.get('work', base / job['fingerprint']))
         if scratch.parent != base or scratch.is_symlink():
@@ -102,8 +101,8 @@ def entry_state(entry, keep):
     return 'available'
 
 
-def retry_genegalleon(path, manifest, entry, apply):
-    from dataset import STAGES, cleanup_genegalleon, item_products
+def retry_mintx(path, manifest, entry, apply):
+    from dataset import STAGES, cleanup_mintx, item_products
     item = next(item for item in manifest['items'] if item['species'] == entry['job'])
     lock = managed(manifest['root'], Path(manifest['config']['store']) / item['species'] / '.worker.lock')
     # Workers create this lock before recording status. Preview creates no files.
@@ -123,11 +122,11 @@ def retry_genegalleon(path, manifest, entry, apply):
             dict(zip(STAGES, ('reference', 'busco', 'quant')))[entry['stage']],)
         if success and not all(products.get(key) for key in keys):
             raise ValueError('registered stage products are missing; scratch retained')
-        result = cleanup_genegalleon(path, manifest, item, entry['stage'], products, apply=False)
+        result = cleanup_mintx(path, manifest, item, entry['stage'], products, apply=False)
         if result['errors']:
             raise ValueError(str(result['errors']))
         if apply:
-            result['cleanup'] = cleanup_genegalleon(path, manifest, item, entry['stage'], products)
+            result['cleanup'] = cleanup_mintx(path, manifest, item, entry['stage'], products)
         return result
 
 
@@ -139,8 +138,8 @@ def storage_report(path, manifest, kind, *, inspect=False, apply=False):
         try:
             entry['state'] = entry_state(entry, keep)
             if inspect and entry['state'] in {'available', 'pending'}:
-                if entry['kind'] == 'genegalleon':
-                    result = retry_genegalleon(path, manifest, entry, apply)
+                if entry['kind'] == 'mintx':
+                    result = retry_mintx(path, manifest, entry, apply)
                 else:
                     result = inspect_job(entry['kind'], entry['work_dir'], entry['output_dir'], apply=apply)
                 entry['inspection'] = result

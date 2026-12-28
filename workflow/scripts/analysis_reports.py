@@ -21,10 +21,10 @@ def print_plan(rows, config, build, config_path, directory):
     print(f'Build: {build}')
     print(f'Config: {config_path}')
     print(f'Samples: {selected} selected; {len(rows) - selected} excluded')
-    print(f'BUSCO threshold: {config["selection"]["busco_threshold"] * 100:g}%')
+    print(f'BUSCO threshold: {config["selection"]["completeness_threshold"] * 100:g}%')
     for label, reason in [('Explicit exclusions', 'exclude_species'),
                           ('Outside species list', 'outside_species_list'),
-                          ('Below BUSCO threshold', 'below_busco_threshold')]:
+                          ('Below BUSCO threshold', 'below_completeness_threshold')]:
         print(f'  {label}: {reasons[reason]}')
     analyses = ['OG expression']
     if config['alignment']['enabled']:

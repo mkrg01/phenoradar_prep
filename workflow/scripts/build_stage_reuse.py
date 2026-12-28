@@ -18,7 +18,7 @@ def fingerprints(entry):
     products = entry['products']
     result = {'cds': products['reference']['cds']['sha256']}
     if products['busco']:
-        result['busco'] = products['busco']['full']['sha256']
+        result['busco'] = content_sha256(products['busco']['full'])
     if products['quant']:
         result['abundance'] = content_sha256(products['quant']['abundance'])
     return result

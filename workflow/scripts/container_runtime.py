@@ -23,7 +23,7 @@ def resolve_runtime():
 
 
 def workflow_path():
-    """Use the same installation for Snakemake and GeneGalleon's singularity command."""
+    """Use the same installation for Snakemake and its singularity command."""
     runtime = Path(resolve_runtime()).absolute()
     compatibility = runtime.with_name('singularity')
     if not compatibility.is_file() or not os.access(compatibility, os.X_OK):

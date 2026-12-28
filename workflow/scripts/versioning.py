@@ -33,4 +33,10 @@ def resolve_container_image(root):
                             r'(?::v[0-9]+\.[0-9]+\.[0-9]+|@sha256:[0-9a-f]{64})', frozen):
             raise ValueError('invalid frozen analysis container image')
         return frozen
+    local = os.environ.get('PHENORADAR_DEV_SIF')
+    if local:
+        path = Path(local)
+        if not path.is_absolute() or not path.is_file() or not path.stat().st_size:
+            raise ValueError("PHENORADAR_DEV_SIF requires an absolute path to a readable local image")
+        return str(path.resolve())
     return f"docker://{IMAGE_REPOSITORY}:v{read_version(root)}"

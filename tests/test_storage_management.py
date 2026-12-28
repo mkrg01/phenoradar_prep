@@ -65,12 +65,12 @@ def test_batch_cleanup_respects_debug_retention(odb_job, tmp_path):
     assert not (args['work_dir'] / 'chunk_000/cleanup.json').exists()
 
 
-def test_build_status_and_cleanup_retry_without_rerunning_genegalleon(dataset_project):
+def test_build_status_and_cleanup_retry_without_rerunning_mintx(dataset_project):
     build = new_dataset(dataset_project)
     submit(build, until='quant', dry_run=True)
     worker(build, 1)
     before = native_events(build)
-    work = build / 'work/genegalleon/New_plant_SRR1/output/transcriptome_assembly/tmp'
+    work = build / 'work/mintx/New_plant_SRR1/scratch'
     work.mkdir(parents=True, exist_ok=True)
     (work / 'large').write_bytes(b'x' * 8192)
     receipt = build / 'jobs/cleanup/New_plant_SRR1.sample.json'
@@ -111,15 +111,15 @@ def test_bulk_cleanup_never_follows_linked_job_parent(tmp_path):
 @pytest.mark.parametrize('failed', [False, True])
 def test_cleanup_finds_auxiliary_files_after_old_complete_receipt(dataset_project, monkeypatch, failed):
     from dataset import status
-    from genegalleon_run import runtime_directory
+    from mintx_run import runtime_directory
     build = new_dataset(dataset_project)
     submit(build, until='quant', dry_run=True)
     if failed:
-        monkeypatch.setenv('FAKE_GG_FAIL_QUANT', '1')
+        monkeypatch.setenv('FAKE_MINTX_FAIL_BUSCO', '1')
         with pytest.raises(subprocess.CalledProcessError): worker(build, 1)
     else:
         worker(build, 1)
-    work = build / 'work/genegalleon/New_plant_SRR1'
+    work = build / 'work/mintx/New_plant_SRR1'
     runtime = runtime_directory(work)
     assert not runtime.exists()
     cache = runtime / 'pycache/helper.pyc'

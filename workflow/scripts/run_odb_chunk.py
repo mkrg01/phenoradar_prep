@@ -150,7 +150,10 @@ def run(manifest, reference, output_dir, work_dir, label, command="ODB-mapper", 
     proteins = Path(manifest).read_text().splitlines()
     if not proteins or any(not p for p in proteins) or len(set(proteins)) != len(proteins):
         raise ValueError("manifest must contain unique, nonempty FASTA paths")
-    env = odb_environment(prefix, version)
+    directory = ref.get('mapper_directory', version)
+    if directory != version and not re.fullmatch(r'odb' + version[1:] + r'v[0-9]+', directory):
+        raise ValueError("mapper database ID does not match the requested release")
+    env = odb_environment(prefix, directory)
     command = command_path(command, env)
     # Upstream ODB shell code does not support whitespace/shell metacharacters in paths.
     for path in [manifest, reference, output_dir, work_dir, command, str(data), *proteins]:
@@ -222,7 +225,7 @@ def run(manifest, reference, output_dir, work_dir, label, command="ODB-mapper", 
             subprocess.run(["bash", str(scripts / "odb_map.sh"), command, str(tool_manifest),
                             label, str(node), version, str(local_data), str(work), str(jobs), str(batch_size)],
                            env=env, check=True)
-            project = work / "odbmapper" / version / "pipeline"
+            project = work / "odbmapper" / directory / "pipeline"
             required = [project / "Results" / f"{label}.{suffix}" for suffix in
                         ["og.annotations", "og.hits", "summary.txt"]]
             for path in required:

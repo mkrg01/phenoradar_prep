@@ -53,18 +53,25 @@ def file_record(path):
 
 
 def text_open(path, mode="rt", **kwargs):
+    if str(path).endswith(".zst"):
+        import zstandard
+        return zstandard.open(path, mode, **kwargs)
     opener = gzip.open if str(path).endswith(".gz") else open
     return opener(path, mode, **kwargs)
 
 
 def existing_product(path, default_gzip=False):
-    """Resolve either a plain or gzip product, preferring gzip when available."""
+    """Find a product across supported encodings, respecting explicit suffixes."""
     path = Path(path)
-    if path.suffix == '.gz':
-        plain = path.with_suffix('')
-        return plain if not path.is_file() and plain.is_file() else path
-    compressed = Path(str(path) + ".gz")
-    return compressed if compressed.is_file() or (default_gzip and not path.is_file()) else path
+    explicit = path.suffix in {'.gz', '.zst'}
+    plain = path.with_suffix('') if explicit else path
+    if explicit and path.is_file():
+        return path
+    for suffix in ('.zst', '.gz', ''):
+        candidate = Path(str(plain) + suffix)
+        if candidate.is_file():
+            return candidate
+    return Path(str(path) + ".gz") if default_gzip and not explicit else path
 
 
 def content_sha256(entry):
@@ -99,7 +106,12 @@ def atomic_writer(path, mode="w"):
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
     try:
-        if "b" not in mode and path.suffix == ".gz":
+        if "b" not in mode and path.suffix == ".zst":
+            with os.fdopen(fd, "wb") as raw:
+                import zstandard
+                with zstandard.open(raw, "wt", encoding="utf-8", newline="", closefd=False) as handle:
+                    yield handle
+        elif "b" not in mode and path.suffix == ".gz":
             with os.fdopen(fd, "wb") as raw:
                 with gzip.GzipFile(filename="", fileobj=raw, mode="wb", compresslevel=6, mtime=0) as zipped:
                     with io.TextIOWrapper(zipped, encoding="utf-8", newline="") as handle:

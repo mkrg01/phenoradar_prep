@@ -20,7 +20,7 @@ def plan_project(dataset_project):
     cfg = yaml.safe_load(config.read_text())
     cfg['build'] = str(build.relative_to(root))
     cfg['inputs'] = {'species_trait': None, 'species_list': None, 'fossil_calibration_map': None}
-    cfg['selection']['busco_threshold'] = 0.5
+    cfg['selection']['completeness_threshold'] = 0.5
     cfg['exclude_species'] = []
     cfg['alignment']['enabled'] = False
     cfg['kegg']['enabled'] = False
@@ -34,7 +34,7 @@ def plan_project(dataset_project):
 @pytest.mark.parametrize('selection', ['busco', 'species_list', 'explicit'])
 def test_plan_summarizes_selection_and_preserves_every_sample(plan_project, monkeypatch, capsys, selection):
     root, build, config, cfg = plan_project
-    reasons = {'Alpha_plant_A1': '', 'Beta_sp-X_B1': '', 'Gamma_plant_G1': 'below_busco_threshold'}
+    reasons = {'Alpha_plant_A1': '', 'Beta_sp-X_B1': '', 'Gamma_plant_G1': 'below_completeness_threshold'}
     if selection == 'species_list':
         (root / 'input/subset.txt').write_text('Beta_sp-X\nGamma_plant\n')
         cfg['inputs']['species_list'] = 'input/subset.txt'
@@ -80,7 +80,7 @@ def test_plan_summarizes_selection_and_preserves_every_sample(plan_project, monk
 def test_plan_json_keeps_original_payload_and_supports_custom_paths(plan_project, monkeypatch, capsys, tmp_path, absolute_outdir):
     root, build, _, cfg = plan_project
     config = root / 'custom-analysis.yaml'
-    cfg['selection']['busco_threshold'] = 0.7
+    cfg['selection']['completeness_threshold'] = 0.7
     config.write_text(yaml.safe_dump(cfg))
     directory = tmp_path / 'external-reports' if absolute_outdir else root / 'preview'
     outdir = directory if absolute_outdir else 'preview'
@@ -104,7 +104,7 @@ def test_plan_overwrites_reports_and_keeps_header_when_none_excluded(plan_projec
     directory = root / 'reports/analysis/plan'
     assert len(read_tsv(directory / 'excluded.tsv')) == 1
 
-    cfg['selection']['busco_threshold'] = 0
+    cfg['selection']['completeness_threshold'] = 0
     config.write_text(yaml.safe_dump(cfg))
     invoke(monkeypatch, analysis, 'plan', '--root', root)
     output = capsys.readouterr().out

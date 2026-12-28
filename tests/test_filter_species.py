@@ -145,8 +145,7 @@ def test_native_expression_subset_preserves_columns_values_and_manifest_lookup(s
               [dict(species=s, sequence_id=s + "_g1", tpm="0.00000") for s in SPECIES])
     before = state(source)
     export(source, ["Plant_A"], out, traits)
-    for relative in ["orthogroups/expression/tpm.tsv", "orthogroups/expression/tpm_sum.tsv",
-                     "orthogroups/expression/tpm_wide.tsv", "orthogroups/expression/tpm_sum_wide.tsv",
+    for relative in ["orthogroups/expression/tpm.tsv",
                      "kegg/ko_tpm_sum.tsv", "kegg/ko_tpm_sum_wide.tsv"]:
         rows = read_tsv(out / relative)
         assert "run" not in rows[0]
@@ -334,7 +333,7 @@ def test_alignment_id_and_membership_checks_use_fasta(snapshot, tmp_path, damage
 def test_inconsistent_inputs_fail_without_changing_originals(snapshot, tmp_path, damage):
     source, traits = snapshot
     if damage in {"run_identity", "missing_run"}:
-        path = source / "orthogroups/expression/tpm_wide.tsv"
+        path = source / "orthogroups/expression/tpm.tsv"
         rows = read_tsv(path)
         if damage == "run_identity":
             rows[1]["species"] = "Plant_A"
@@ -417,9 +416,9 @@ def test_full_snakefile_exports_frozen_results_without_upstream_inputs(snapshot,
     # Updating completed source tables must invalidate the subset, independently
     # of the exclusion list. A new optional branch would change input inventory.
     old = state(out)
-    changed = target / "orthogroups/expression/tpm_wide.tsv"
-    changed.write_text(changed.read_text().replace("\t0\n", "\t0.00000\n"))
-    original["orthogroups/expression/tpm_wide.tsv"] = (sha256(changed), changed.stat().st_mtime_ns)
+    changed = target / "orthogroups/expression/tpm.tsv"
+    changed.write_text(changed.read_text().replace("1000000.000000", "1000000.00"))
+    original["orthogroups/expression/tpm.tsv"] = (sha256(changed), changed.stat().st_mtime_ns)
     run(["Plant_C"])
     assert state(out) != old
     after = {p: v for p, v in state(target).items() if not p.startswith("filtered/")}

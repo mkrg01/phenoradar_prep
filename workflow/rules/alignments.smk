@@ -21,9 +21,10 @@ checkpoint collect_orthogroup_proteins:
         samples=f"{META}/samples.tsv",
         mapping=f"{MAPPING}/snapshot.json",
         tables=f"{MAPPING}/species",
+        abundance=lambda wc: [r["abundance"] for r in sample_rows(wc)],
         proteins=lambda wc: sorted({f'{PROTEINS}/{r["odb_species"]}_protein.fa.gz' for r in sample_rows(wc)}),
         code=f"{SCRIPTS}/align_orthogroups.py",
-        helpers=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/busco_phylogeny.py"]
+        helpers=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/busco_phylogeny.py", f"{SCRIPTS}/sequence_expression.py"]
     output: fasta=directory(ALIGNMENT_INPUTS)
     params: proteins=PROTEINS
     resources: mem_mb=8000
@@ -36,6 +37,7 @@ checkpoint collect_orthogroup_proteins:
 
 rule measure_alignment_occupancy:
     input:
+        abundance=lambda wc: [r["abundance"] for r in sample_rows(wc)],
         proteins=lambda wc: checkpoints.collect_orthogroup_proteins.get().output.fasta,
         samples=f'{META}/samples.tsv', mapping=f'{MAPPING}/snapshot.json',
         tables=f'{MAPPING}/species', code=f'{SCRIPTS}/alignment_selection.py'
@@ -53,6 +55,7 @@ rule measure_alignment_occupancy:
 
 checkpoint plan_alignment_batches:
     input:
+        abundance=lambda wc: [r["abundance"] for r in sample_rows(wc)],
         proteins=lambda wc: checkpoints.collect_orthogroup_proteins.get().output.fasta,
         counts=rules.measure_alignment_occupancy.output.counts,
         occupancy=rules.measure_alignment_occupancy.output.provenance,
@@ -89,7 +92,7 @@ rule align_orthogroup_batch:
     shell:
         '{PYTHON:q} {input.code:q} batch --batch {input.batch:q} --inputs {params.inputs:q} '
         '--outdir {params.outdir:q} --reports {params.reports:q} --receipt {output.receipt:q} '
-        '--cpus {threads} --cache {params.cache:q} --trimal-mode {params.trimal:q} --gzip > {log:q} 2>&1'
+        '--cpus {threads} --cache {params.cache:q} --trimal-mode {params.trimal:q} --zstd > {log:q} 2>&1'
 
 
 use rule align_orthogroup_batch as align_large_orthogroup with:
@@ -99,6 +102,7 @@ use rule align_orthogroup_batch as align_large_orthogroup with:
 
 rule finish_alignments:
     input:
+        abundance=lambda wc: [r["abundance"] for r in sample_rows(wc)],
         proteins=lambda wc: checkpoints.plan_alignment_batches.get().output.fasta,
         batches=lambda wc: batch_targets(checkpoints.plan_alignment_batches.get().output.plan,
                                         ALIGNMENTS, f'{LOG}/{ORTHOGROUP_ALIGNMENTS}'),

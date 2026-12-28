@@ -9,7 +9,7 @@ expression_cache: null
 trait: carnivory
 selection:
   species_list: false
-  busco_threshold: 0.5
+  completeness_threshold: 0.5
 translation_cache: resources/dataset_assets/.proteins
 translation:
   table: 1

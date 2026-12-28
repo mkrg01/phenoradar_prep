@@ -26,14 +26,14 @@ dataset directly; copying it to `input/` is unnecessary. The
 [dataset catalog](../datasets/README.md) describes acquisition, curation, and
 representative updates independently of database execution.
 
-Additional AMALGKIT metadata columns pass through to GeneGalleon. For local
+Provide an experiment accession for [direct DRA access](mintx.md#read-sources). For local
 reads, also provide these TSV columns:
 
 | Column | Value |
 | --- | --- |
 | `private_file` | `yes` |
 | `lib_layout` | `single` or `paired` |
-| `read1_path` | FASTQ path |
+| `read1_path` | FASTQ or SRA path |
 | `read2_path` | Second FASTQ path for paired reads |
 
 Relative FASTQ paths resolve against the metadata directory. Private FASTQs must
@@ -69,7 +69,7 @@ Build must complete every included sample. Remove unwanted runs through metadata
 or the [accession exclusion list](datasets.md#manually-excluding-unusable-accessions).
 
 Analysis applies `inputs.species_list`, `exclude_species`, and the per-sample
-BUSCO criterion `(single + duplicated) / total >= selection.busco_threshold`
+MinTx criterion `(single + duplicated) / total >= selection.completeness_threshold`
 (default `0.5`). Biological species IDs select/exclude all their samples; exact
 sample IDs affect only that sample. Metadata columns such as `exclusion` do not
 filter samples.

@@ -126,14 +126,10 @@ def ensure(path, manifest, *, software=None, cached_only=False):
             cfg = manifest['config']
             if cfg['taxonomy'].get('database'):
                 raise ValueError(f"taxonomy database missing: {cfg['taxonomy']['database']}")
-            from dataset_software import resolve
             from taxonomy_reference import prepare
-            if software is None:
-                software = resolve(cfg['genegalleon'])
-            cfg['genegalleon'], manifest['genegalleon'], manifest['software_lock'] = software
             settings = dict(cfg['taxonomy'])
             settings['cache_dir'] = settings.get('cache_dir') or str(Path(manifest['root']) / 'resources/taxonomy')
-            reference = prepare(settings, cfg['genegalleon'], expected=manifest.get('taxonomy_reference'))
+            reference = prepare(settings, expected=manifest.get('taxonomy_reference'))
             manifest['taxonomy_reference'] = reference
             database = Path(reference['dataset']) / 'taxa.sqlite'
         frozen = record(database)

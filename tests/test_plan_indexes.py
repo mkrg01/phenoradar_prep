@@ -204,7 +204,7 @@ def test_cached_inputs_recheck_build_settings_and_exclusions(dataset_project):
 
 def test_software_index_tracks_changed_pins_and_verifies_the_source(tmp_path, monkeypatch):
     source = tmp_path / 'build.json'
-    build = {'config': {'genegalleon': {'version': '1.0', 'revision': 'abc', 'image_uri': 'old'}},
+    build = {'config': {'mintx': {'version': '1.0'}},
              'software_lock': {'source': 'original'}}
     write_json(source, build)
     entry = record(source)
@@ -214,12 +214,12 @@ def test_software_index_tracks_changed_pins_and_verifies_the_source(tmp_path, mo
     with verification_cache(cache), monkeypatch.context() as cached:
         cached.setattr(Path, 'read_text', lambda *_: pytest.fail('historical metadata should not be reparsed'))
         assert software_provenance(entry) == expected
-    build['config']['genegalleon']['image_uri'] = 'new'
+    build['config']['mintx']['version'] = 'new'
     build['software_lock'] = {'source': 'updated'}
     write_json(source, build)
     with verification_cache(cache):
         with pytest.raises(ValueError, match='registered file changed'):
             software_provenance(entry)
         updated = software_provenance(record(source))
-        assert updated['pins']['image_uri'] == 'new'
+        assert updated['pins']['version'] == 'new'
         assert updated['software_lock'] == {'source': 'updated'}

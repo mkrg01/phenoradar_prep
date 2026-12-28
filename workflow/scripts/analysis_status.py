@@ -9,7 +9,7 @@ import subprocess
 from analysis_runtime import read_state
 from common import now
 from contrast_metadata import BLOCK_SUMMARY_TREE, CIRCULAR_SUFFIX, PHYLOGENETIC_BLOCK_TREE
-from layout import SEQUENCE_EXPRESSION, CONSUMER_METADATA, BASE_METADATA
+from layout import CONSUMER_METADATA, BASE_METADATA
 
 FAILED = {'FAILED', 'OUT_OF_MEMORY', 'TIMEOUT', 'CANCELLED', 'NODE_FAIL',
           'BOOT_FAIL', 'DEADLINE', 'PREEMPTED', 'REVOKED'}
@@ -118,8 +118,6 @@ def required_outputs(pipeline, implementation=()):
                 'orthogroups/expression/mapping_qc.tsv']
     # Frozen analyses predating this producer retain their original contract.
     scripts = {Path(entry['path']).name for entry in implementation}
-    if 'sequence_expression.py' in scripts:
-        required.append(SEQUENCE_EXPRESSION)
     if 'consumer_metadata.py' in scripts:
         prefix = 'filtered/' if pipeline.get('exclude_species') else ''
         required += [prefix + name for name in [BASE_METADATA, CONSUMER_METADATA,

@@ -37,11 +37,10 @@ def test_real_workflow_completion_and_validation_failure(completed_project, monk
         assert result.returncode == 0, result.stderr
         if invalid_output == 'sequence':
             table = path / 'expression/sequence_tpm.tsv.gz'
-            rows = read_tsv(table)
-            rows[0]['tpm'] = 'NaN'
-            write_tsv(table, list(rows[0]), rows)
+            write_tsv(table, ['species','sequence_id','tpm'],
+                      [dict(species='Alpha_plant_A1', sequence_id='Alpha_plant_A1_g1', tpm='NaN')])
         elif invalid_output:
-            table = path / 'orthogroups/expression/tpm.tsv.gz'
+            table = path / 'orthogroups/expression/tpm.tsv.zst'
             rows = read_tsv(table)
             rows[0]['tpm'] = 'NaN'
             write_tsv(table, list(rows[0]), rows)
@@ -59,11 +58,11 @@ def test_real_workflow_completion_and_validation_failure(completed_project, monk
         done = json.loads((path / 'completed.json').read_text())
         assert state['phase'] == 'complete'
         assert done['run_token'] == state['run_token']
-        assert (path / 'orthogroups/expression/tpm.tsv.gz').is_file()
+        assert (path / 'orthogroups/expression/tpm.tsv.zst').is_file()
         assert not (path / 'phenoradar_inputs').exists()
         assert done['output_layout'] == 'native'
         assert done['files']
-        assert str(path / 'expression/sequence_tpm.tsv.gz') in {e['path'] for e in done['files']}
+        assert str(path / 'expression/sequence_tpm.tsv.gz') not in {e['path'] for e in done['files']}
         assert str(path / 'metadata/species_metadata.tsv') in {e['path'] for e in done['files']}
         for entry in done['files']:
             verify(entry)

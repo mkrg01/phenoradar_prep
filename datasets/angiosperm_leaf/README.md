@@ -1,7 +1,7 @@
 # Angiosperm leaf
 
 One representative leaf Illumina RNA-seq run per original NCBI taxid.
-[Build settings](build.yaml) define the search and BUSCO threshold, pin the
+[Build settings](build.yaml) define the search and MinTx completeness threshold, pin the
 software, and enable `reuse_from: auto`.
 See the [shared selection policy](../README.md#selection-policy).
 
@@ -20,7 +20,7 @@ conda activate phenoradar_prep
 ./run_build.sh fetch-software --config datasets/angiosperm_leaf/build.yaml
 ```
 
-AMALGKIT runs inside the pinned image. For metadata-only work, a smaller host
+Install AMALGKIT for metadata work. A standalone
 [environment](../environment.yaml) is available.
 
 ## Updating metadata
@@ -36,7 +36,7 @@ metadata. It prints a UTC timestamped work path under
 `work/datasets/angiosperm_leaf/`. To review first, add `--dry-run`, then use the
 printed `accept` command after inspection.
 
-To select replacements after recording BUSCO failures or changing exclusions:
+To select replacements after recording low completeness or changing exclusions:
 
 ```bash
 sbatch run_metadata.sh update \
@@ -77,7 +77,7 @@ Record results using the build name printed by `submit`:
 ./run_metadata.sh record --build results/{build_name}
 ```
 
-`record` adopts completed runs that pass BUSCO and excludes new runs below the
+`record` adopts completed runs that pass the completeness threshold and excludes new runs below the
 threshold. Incomplete runs remain eligible for retry:
 
 ```bash

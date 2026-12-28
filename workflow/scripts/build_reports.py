@@ -107,7 +107,7 @@ def read_context(path):
 
 
 def controller_state(data):
-    from genegalleon_run import scheduler_states
+    from mintx_run import scheduler_states
     from sample_review import TERMINAL
     result = dict(data)
     if result.get('job_id') and result.get('state') in {'queued', 'running'}:

@@ -12,7 +12,7 @@ import pytest
 import yaml
 
 from common import file_record, read_tsv, write_json, write_tsv
-from dataset import (gg_environment, load, materialize, plan, prepare, status, submit, worker)
+from dataset import (load, materialize, plan, prepare, status, submit, worker)
 from dataset_assets import (COUNTS, identities, register_busco, register_quant,
                             register_reference, resolve)
 
@@ -26,6 +26,13 @@ def dataset_project(tmp_path, tiny_inputs, monkeypatch):
     # General workflow tests must not depend on a real Slurm controller.
     # Query integration tests restore the real helper with a fake scontrol.
     monkeypatch.setattr('phase_config.resolve_array_size', lambda: 1000)
+    # Existing synthetic manifests use short accessions (A1, B1, G1).
+    from mintx_reads import resolve_reads
+    def synthetic_accession(row, config, scratch):
+        if row['run'] in ('A1', 'A2', 'B1', 'G1', 'G2') and row.get('private_file') != 'yes':
+            return ['-i', row['run']], 'public_auto'
+        return resolve_reads(row, config, scratch)
+    monkeypatch.setattr('mintx_run.resolve_reads', synthetic_accession)
     root = tmp_path / "project"
     root.mkdir()
     shutil.copytree(ROOT / "config", root / "config")
@@ -34,9 +41,10 @@ def dataset_project(tmp_path, tiny_inputs, monkeypatch):
     cfg = yaml.safe_load(build_config.read_text())
     cfg['slurm'] = cfg.pop('execution')
     cfg['storage']['temporary_directory'] = 'workspace'
+    cfg['mintx']['completeness_threshold'] = 0  # Keep low-quality fixtures for downstream selection tests.
     cfg["reuse_from"] = None
     cfg["metadata"] = "input/metadata.tsv"
-    cfg['busco']['cache_dir'] = None  # Synthetic GeneGalleon tests need no external reference download.
+    cfg['busco']['cache_dir'] = None  # Synthetic MinTx tests need no external reference download.
     cfg['taxonomy']['cache_dir'] = None
     cfg['taxonomy']['missing_taxid'] = None  # Taxonomy eligibility has dedicated real-SQLite tests.
     build_config.write_text(yaml.safe_dump(cfg))
@@ -84,7 +92,7 @@ def dataset_project(tmp_path, tiny_inputs, monkeypatch):
 @pytest.mark.parametrize("ncbi_tax_id", [3193, 33090])
 def test_build_preserves_odb_ncbi_tax_id_in_frozen_configs(dataset_project, ncbi_tax_id):
     root = dataset_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     config = root / "config/build.yaml"
     cfg = yaml.safe_load(config.read_text())
     cfg["odb"]["ncbi_tax_id"] = ncbi_tax_id
@@ -108,7 +116,7 @@ def test_tpm_policy_is_not_a_build_setting(dataset_project, policy):
 
 
 def native_events(build):
-    return [json.loads(line) for p in sorted((build / "work/genegalleon").glob("*/events.jsonl"))
+    return [json.loads(line) for p in sorted((build / "work/mintx").glob("*/events.jsonl"))
             for line in p.read_text().splitlines()]
 
 
@@ -223,7 +231,7 @@ def test_database_and_changed_metadata_only_reuses_products(dataset_project):
         ("reuse", "reuse", "reuse"), ("reuse", "reuse", "reuse"), ("reuse", "reuse", "reuse")]
     path = prepare(root, "base", cfg)
     assert submit(path, until="quant", dry_run=True) == []
-    assert not (path / "work/genegalleon").exists()
+    assert not (path / "work/mintx").exists()
     assert load(path)["analysis"]["odb"]["incremental"] is True
     assert load(path)["software_lock"] is None  # Reuse-only preparation does not acquire software.
 
@@ -286,7 +294,7 @@ def test_changed_run_requires_independent_assembly_and_missing_is_not_silently_d
     write_tsv(metadata, list(rows[0]), rows)
     report = plan(root, root / "config/build.yaml")[-1]
     assert [report[0][s] for s in ("assembly", "busco", "quant")] == ["pending", "pending", "pending"]
-    fake_genegalleon(root)
+    fake_mintx(root)
     path = prepare(root, "newrun", root / "config/build.yaml")
     with pytest.raises(ValueError, match="dataset incomplete: Alpha_plant_Anew: reference, busco, quant"):
         materialize(path)
@@ -312,155 +320,45 @@ def test_frozen_metadata_and_configuration_are_verified(dataset_project):
         status(path)
 
 
-def fake_genegalleon(root):
-    repo = root / "fake_gg"
-    (repo / "workflow").mkdir(parents=True)
-    (repo / "genegalleon.sif").write_text("test container identifier")
-    implementation = r'''
-
-import csv, gzip, hashlib, json, os, sys, time
-from pathlib import Path
-work = Path(os.environ['gg_workspace_dir'])
-files = sorted((work / 'input/amalgkit_metadata').glob('*.tsv'))
-metadata = files[int(os.environ['GG_ARRAY_TASK_ID']) - 1]
-row = next(csv.DictReader(metadata.open(), delimiter='\t'))
-species = row['scientific_name'].replace(' ', '_')
-run = row['run']
-prefix = 'GG_TRANSCRIPTOME_'
-out = work / 'output/transcriptome_assembly'
-out.mkdir(parents=True, exist_ok=True)
-with (work / 'events.jsonl').open('a') as handle:
-    handle.write(json.dumps({'species':species, 'env':{k:v for k,v in os.environ.items() if k.startswith(prefix)},
-                            'budgets':{k:os.environ[k] for k in ('GG_TASK_CPUS', 'GG_MEM_TOTAL_GB', 'GG_MEM_TOOL_GB')}})+'\n')
-assert os.environ['LC_ALL'] == os.environ['SINGULARITYENV_LC_ALL'] == os.environ['APPTAINERENV_LC_ALL'] == 'C'
-assert os.environ[prefix+'RUN_MULTISPECIES_SUMMARY'] == '0'
-assert os.environ['GG_OBSERVABILITY'] == '1'
-assert os.environ['GG_COMMON_TMP_ROOT'] == 'workspace' or Path(os.environ['GG_COMMON_TMP_ROOT']).is_dir()
-runtime = work / ('.genegalleon-runtime-' + str(os.getuid()))
-for directory in ('tmp', 'pycache'):
-    cache = runtime / directory / 'helper'
-    cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_bytes(b'auxiliary cache')
-scratch = out / 'tmp/1_native/large'
-scratch.parent.mkdir(parents=True, exist_ok=True)
-scratch.write_bytes(b'scratch')
-attempt = work / 'output/observations' / str(time.time_ns())
-attempt.mkdir(parents=True)
-record = {'schema':'genegalleon-observation-v1', 'attempt_id':attempt.name,
-          'workflow':'gg_transcriptome_generation', 'started_at_ns':time.time_ns(), 'execution_state':'started'}
-def save_run(): (attempt / 'run.json').write_text(json.dumps(record))
-save_run()
-def finish_run(code):
-    record.update(execution_state='exited', exit_code=code)
-    save_run()
-    sys.exit(code)
-def emit(step, operation, code, proof):
-    data={'schema':'genegalleon-contract-observation-v1','attempt_id':attempt.name,
-          'observed_at_ns':time.time_ns(),'step':step,'operation':operation,'exit_code':code,
-          'manifest_sha256':'proof' if proof.exists() else None, 'proof':str(proof)}
-    (attempt / ('contract-'+step+'.json')).write_text(json.dumps(data))
-def begin(step):
-    proof=out / 'artifact_provenance' / (step+'.json')
-    if proof.exists():
-        data=json.loads(proof.read_text())
-        if not all(Path(p).is_file() and hashlib.sha256(Path(p).read_bytes()).hexdigest()==h for p,h in data.items()):
-            emit(step, 'needs-run', 3, proof)
-            finish_run(17)
-        emit(step, 'needs-run', 1, proof)
-        return False
-    emit(step, 'needs-run', 0, proof)
-    with (work/'steps.jsonl').open('a') as log: log.write(json.dumps(step)+'\n')
-    return True
-def finish(step, paths):
-    proof=out / 'artifact_provenance' / (step+'.json')
-    proof.parent.mkdir(exist_ok=True)
-    proof.write_text(json.dumps({str(p):hashlib.sha256(p.read_bytes()).hexdigest() for p in [metadata,*paths]}))
-    emit(step, 'record', 0, proof)
-if os.environ[prefix+'RUN_AMALGKIT_GETFASTQ']=='1' and os.environ.get('FAKE_GG_FAIL_DOWNLOAD'):
-    finish_run(29)
-if os.environ[prefix+'RUN_ASSEMBLY']=='1' and begin('transcriptome_longest_cds'):
-    if os.environ.get('FAKE_GG_FAIL_ASSEMBLY'): finish_run(23)
-    cds=out/'longest_cds'/(species+'_longestCDS.fa.gz')
-    cds.parent.mkdir(parents=True,exist_ok=True)
-    with gzip.open(cds,'wt') as handle:
-        handle.write('>'+species+'_g1\nATGAAATAA\n>'+species+'_g2\nATGCCCTAA\n')
-    finish('transcriptome_longest_cds',[cds])
-if os.environ[prefix+'RUN_BUSCO_LONGEST_CDS']=='1' and begin('transcriptome_busco_longest_cds'):
-    if os.environ.get('FAKE_GG_FAIL_BUSCO'): finish_run(31)
-    outputs=[]
-    for directory,suffix,content in [('busco_full_longest_cds','full.tsv','# The lineage dataset is: embryophyta_odb12 (test)\nB1\tComplete\t'+species+'_g1:0-9\t100\t3\nB2\tComplete\t'+species+'_g2:0-9\t100\t3\n'),('busco_short_longest_cds','short.txt','C:100%[S:100%,D:0%],F:0%,M:0%,n:2\n')]:
-        path=out/directory/(species+'_busco.'+suffix)
-        if os.environ.get('FAKE_GG_LOW_BUSCO'):
-            content=('# The lineage dataset is: embryophyta_odb12 (test)\nB1\tMissing\nB2\tMissing\n' if suffix=='full.tsv' else 'C:0%[S:0%,D:0%],F:0%,M:0%,n:2\n')
-        elif os.environ.get('FAKE_GG_HALF_BUSCO'):
-            content=('# The lineage dataset is: embryophyta_odb12 (test)\nB1\tDuplicated\t'+species+'_g1:0-9\t100\t3\nB1\tDuplicated\t'+species+'_g2:0-9\t100\t3\nB2\tMissing\n' if suffix=='full.tsv' else 'C:50%[S:0%,D:50%],F:0%,M:0%,n:2\n')
-        path.parent.mkdir(parents=True,exist_ok=True); path.write_text(content); outputs.append(path)
-    finish('transcriptome_busco_longest_cds',outputs)
-if os.environ[prefix+'RUN_AMALGKIT_QUANT']=='1' and begin('transcriptome_quant'):
-    if os.environ.get('FAKE_GG_FAIL_QUANT'): finish_run(32)
-    abundance=out/'amalgkit_quant'/species/run/(run+'_abundance.tsv')
-    abundance.parent.mkdir(parents=True,exist_ok=True)
-    abundance.write_text('target_id\ttpm\n'+species+'_g1\t500000\n'+species+'_g2\t500000\n')
-    finish('transcriptome_quant',[abundance])
-if os.environ[prefix+'RUN_AMALGKIT_MERGE']=='1' and begin('transcriptome_merge'):
-    if os.environ.get('FAKE_GG_INCOMPLETE_MERGE'): finish_run(33)
-    outputs=[]
-    for suffix in ('eff_length','est_counts','tpm','metadata'):
-        path=out/'amalgkit_merge'/species/(species+'_'+suffix+'.tsv')
-        path.parent.mkdir(parents=True,exist_ok=True); path.write_text('synthetic\n'); outputs.append(path)
-    finish('transcriptome_merge',outputs)
-if os.environ[prefix+'REMOVE_AMALGKIT_FASTQ_AFTER_COMPLETION']=='1':
-    for p in (out/'amalgkit_getfastq').rglob('*'):
-        if p.is_file() and p.name.endswith(('.fastq','.fastq.gz','.fq','.fq.gz','.sra')): p.unlink()
-finish_run(0)
-'''
-    script = repo / "workflow/gg_transcriptome_generation_entrypoint.sh"
-    script.write_text("#!/usr/bin/env bash\nexec " + sys.executable + " - <<'PY'\n" + implementation + "\nPY\n")
-    api = repo / 'workflow/support/workflow_api.py'
-    api.parent.mkdir(parents=True)
-    api.write_text("import hashlib, json, sys\nfrom pathlib import Path\nattempt=Path(sys.argv[sys.argv.index('--attempt')+1])\ncontracts=[]\nfor p in attempt.glob('contract-*.json'):\n    r=json.loads(p.read_text()); proof=Path(r['proof'])\n    current=False\n    if proof.is_file():\n        data=json.loads(proof.read_text())\n        current=all(Path(p).is_file() and hashlib.sha256(Path(p).read_bytes()).hexdigest()==h for p,h in data.items())\n    contracts.append({'step':r['step'],'state':'verified_current' if current else 'needs_run'})\nprint(json.dumps({'schema':'genegalleon-api-v1','command':'preflight','contracts':contracts}))\n")
-    cfg = yaml.safe_load((root / "config/build.yaml").read_text())
-    cfg["genegalleon"]["repository"] = str(repo)
-    (root / "config/build.yaml").write_text(yaml.safe_dump(cfg))
-    return repo
+def fake_mintx(root):
+    exe = root / 'mintx'
+    shutil.copyfile(ROOT / 'tests/fake_mintx.py', exe)
+    exe.chmod(0o755)
+    path = root / 'config/build.yaml'
+    cfg = yaml.safe_load(path.read_text())
+    cfg['mintx']['executable'] = str(exe)
+    path.write_text(yaml.safe_dump(cfg))
+    return root
 
 
 def new_dataset(root, names=("New plant",)):
-    fake_genegalleon(root)
+    fake_mintx(root)
     fields = ["scientific_name", "run", "taxid"]
     write_tsv(root / "input/new.tsv", fields, [dict(zip(fields, [name, f"SRR{i+1}", "42"])) for i,name in enumerate(names)])
     return prepare(root, "addition", root / "config/build.yaml", "input/new.tsv")
 
 
-@pytest.mark.parametrize("key", ["amalgkit_rrna_filter", "amalgkit_contam_filter"])
-@pytest.mark.parametrize("value", ["yes", "no"])
-def test_read_filter_settings_are_not_configurable(dataset_project, key, value):
+def test_driver_rejects_unmanaged_mintx_settings(dataset_project):
     config = dataset_project / "config/build.yaml"
     cfg = yaml.safe_load(config.read_text())
-    cfg["genegalleon"]["settings"][key] = value
+    cfg["mintx"]["assembly_method"] = "other"
     config.write_text(yaml.safe_dump(cfg))
-    with pytest.raises(ValueError, match=f"managed/invalid GeneGalleon setting: {key}"):
+    with pytest.raises(ValueError, match="invalid mintx settings"):
         plan(dataset_project, config)
 
 
 def test_sample_workers_reuse_and_native_array_filename_order(dataset_project, monkeypatch):
     root = dataset_project
-    for key in ('AMALGKIT_RRNA_FILTER', 'AMALGKIT_CONTAM_FILTER'):
-        monkeypatch.setenv('GG_TRANSCRIPTOME_' + key, 'yes')
     path = new_dataset(root, ('New plant', 'New plant alba'))
     commands = submit(path, until='quant', dry_run=True)
     assert len(commands) == 1 and '--array=1-2' in commands[0]
     assert '--stage' not in Path(commands[0][-1]).read_text()
     for index in (1, 2): worker(path, index)
     events = native_events(path)
-    assert sorted(e['species'] for e in events) == ['New_plant', 'New_plant_alba']
+    assert sorted(e['species'] for e in events) == ['New_plant_SRR1', 'New_plant_alba_SRR2']
     for event in events:
-        assert event['env']['GG_TRANSCRIPTOME_AMALGKIT_RRNA_FILTER'] == 'no'
-        assert event['env']['GG_TRANSCRIPTOME_AMALGKIT_CONTAM_FILTER'] == 'no'
-        assert event['env']['GG_TRANSCRIPTOME_RUN_ASSEMBLY'] == '1'
-        assert event['env']['GG_TRANSCRIPTOME_RUN_BUSCO_LONGEST_CDS'] == '1'
-        assert event['env']['GG_TRANSCRIPTOME_RUN_AMALGKIT_QUANT'] == '1'
-        assert event['env']['GG_TRANSCRIPTOME_DELETE_TMP_DIR'] == '1'
+        assert '--representative-quant' in event['args']
+        assert '--representatives' in event['args']
     assert all(r['quant'] == 'reuse' for r in status(path))
     worker(path, 1)
     assert len(native_events(path)) == 2
@@ -471,26 +369,22 @@ def test_sample_workers_reuse_and_native_array_filename_order(dataset_project, m
 def test_failed_stage_is_not_registered_and_retry_is_limited(dataset_project, monkeypatch):
     path = new_dataset(dataset_project)
     submit(path, until='quant', dry_run=True)
-    monkeypatch.setenv('FAKE_GG_FAIL_ASSEMBLY', '1')
+    monkeypatch.setenv('FAKE_MINTX_FAIL_ASSEMBLY', '1')
     with pytest.raises(subprocess.CalledProcessError): worker(path, 1)
     first = status(path)[0]
     assert first['assembly'] == 'pending' and first['stopped_at'] == 'assembly'
     assert first['jobs']['sample']['state'] == 'failed'
-    assert not (path / 'work/genegalleon/New_plant_SRR1/output/transcriptome_assembly/tmp').exists()
-    monkeypatch.delenv('FAKE_GG_FAIL_ASSEMBLY')
-    monkeypatch.setenv('FAKE_GG_FAIL_QUANT', '1')
-    with pytest.raises(subprocess.CalledProcessError): worker(path, 1)
+    assert not (path / 'work/mintx/New_plant_SRR1/output/transcriptome_assembly/tmp').exists()
+    monkeypatch.delenv('FAKE_MINTX_FAIL_ASSEMBLY')
+    monkeypatch.setenv('FAKE_MINTX_FAIL_BUSCO', '1')
+    with pytest.raises(subprocess.CalledProcessError):
+        worker(path, 1)
     partial = status(path)[0]
-    assert [partial[s] for s in ('assembly', 'busco', 'quant')] == ['reuse', 'reuse', 'pending']
-    assert partial['stopped_at'] == 'quant'
-    monkeypatch.delenv('FAKE_GG_FAIL_QUANT')
+    assert [partial[s] for s in ('assembly', 'busco', 'quant')] == ['reuse', 'pending', 'reuse']
+    monkeypatch.delenv('FAKE_MINTX_FAIL_BUSCO')
     worker(path, 1)
-    assert status(path)[0]['quant'] == 'reuse'
-    event = native_events(path)[-1]['env']
-    assert event['GG_TRANSCRIPTOME_RUN_ASSEMBLY'] == '0'
-    assert event['GG_TRANSCRIPTOME_RUN_BUSCO_LONGEST_CDS'] == '0'
-    assert event['GG_TRANSCRIPTOME_RUN_AMALGKIT_QUANT'] == '1'
-    assert not (path / 'jobs/incomplete').exists()
+    assert len(native_events(path)) == 2
+    assert status(path)[0]['busco'] == 'reuse'
 
 
 def test_completed_new_species_reused_by_next_dataset(dataset_project):
@@ -561,7 +455,7 @@ def no_fastq_hashes(monkeypatch):
 @pytest.mark.parametrize('reuse_kind', ['database', 'stages'])
 def test_private_reads_are_staged_and_reused_without_checksums(dataset_project, no_fastq_hashes, layout, reuse_kind):
     root = dataset_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     reads = root / "input/local.fastq"
     reads.write_text("@r1\nATGC\n+\nIIII\n")
     fields = ["scientific_name", "run", "taxid", "private_file", "lib_layout", "read1_path"]
@@ -581,11 +475,8 @@ def test_private_reads_are_staged_and_reused_without_checksums(dataset_project, 
                           for key in ('read1_path', 'read2_path') if row.get(key)}
     submit(path, until="quant", dry_run=True)
     submit(path, until="quant", dry_run=True)  # Existing staged reads also avoid hashing.
-    for key, entry in raw_inputs.items():
-        staged = path / 'work/genegalleon/Private_plant_LOCAL1/input/reads/Private_plant_LOCAL1' / f'{key}.fastq'
-        assert staged.read_bytes() == Path(entry['path']).read_bytes()
-    assert read_tsv(path / "work/genegalleon/Private_plant_LOCAL1/input/amalgkit_metadata/Private_plant_metadata.tsv")[0]["read1_path"] == "/workspace/input/reads/Private_plant_LOCAL1/read1_path.fastq"
-    reads.write_text("changed after submission")
+    # Private reads stay in place. No copy is made in a per-run workspace.
+    assert not (path / 'work/mintx/Private_plant_LOCAL1/input').exists()
     worker(path, 1)
     assert status(path)[0]['quant'] == 'reuse'
     # Old receipts remain reusable even when their raw-input checksums are stale.
@@ -616,20 +507,6 @@ def test_private_reads_are_staged_and_reused_without_checksums(dataset_project, 
     assert plan(root, cfg, "input/private.tsv")[-1][0]["quant"] == "reuse"
 
 
-def test_legacy_private_read_checksums_are_ignored_when_staging_and_running(tmp_path, no_fastq_hashes):
-    from dataset import workspace_metadata
-    reads = tmp_path / 'local.fastq'
-    reads.write_bytes(b'current reads')
-    item = {'species': 'Private_plant_LOCAL1', 'row': {'read1_path': str(reads)}}
-    old_record = {'read1_path': {'path': str(reads), 'bytes': 1, 'sha256': '0' * 64, 'stat': [0] * 5}}
-    work = tmp_path / 'work'
-    expected = workspace_metadata(work, item, old_record, create=True)
-    assert expected['read1_path'] == '/workspace/input/reads/Private_plant_LOCAL1/read1_path.fastq'
-    reads.write_bytes(b'changed reads')
-    assert workspace_metadata(work, item, old_record, create=True) == expected
-    assert workspace_metadata(work, item, old_record) == expected
-
-
 @pytest.mark.parametrize('layout, missing_key', [('single', 'read1_path'), ('paired', 'read2_path')])
 @pytest.mark.parametrize('directory', [False, True])
 def test_private_read_inputs_must_be_files(dataset_project, layout, missing_key, directory):
@@ -651,7 +528,7 @@ def test_private_read_inputs_must_be_files(dataset_project, layout, missing_key,
 
 def test_worker_rejects_missing_staged_private_reads(dataset_project, no_fastq_hashes):
     root = dataset_project
-    fake_genegalleon(root)
+    fake_mintx(root)
     reads = root / 'input/local.fastq'
     reads.write_bytes(b'reads')
     fields = ['scientific_name', 'run', 'taxid', 'private_file', 'lib_layout', 'read1_path']
@@ -659,22 +536,20 @@ def test_worker_rejects_missing_staged_private_reads(dataset_project, no_fastq_h
     write_tsv(metadata, fields, [dict(zip(fields, ['Private plant', 'LOCAL1', '42', 'yes', 'single', reads.name]))])
     build = prepare(root, 'private', root / 'config/build.yaml', metadata)
     submit(build, until='quant', dry_run=True)
-    staged = build / 'work/genegalleon/Private_plant_LOCAL1/input/reads/Private_plant_LOCAL1/read1_path.fastq'
-    staged.unlink()
-    with pytest.raises(ValueError, match='private FASTQ missing:'):
+    reads.unlink()
+    with pytest.raises(ValueError, match='private read file missing'):
         worker(build, 1)
-    assert reads.is_file()
     assert native_events(build) == []
 
 
 def test_retry_quarantine_does_not_touch_another_species_with_same_prefix(dataset_project, monkeypatch):
     path = new_dataset(dataset_project, ("New plant", "New plant alba"))
     submit(path, until='quant', dry_run=True)
-    monkeypatch.setenv("FAKE_GG_FAIL_ASSEMBLY", "1")
+    monkeypatch.setenv("FAKE_MINTX_FAIL_ASSEMBLY", "1")
     with pytest.raises(subprocess.CalledProcessError): worker(path, 1)
-    monkeypatch.delenv("FAKE_GG_FAIL_ASSEMBLY")
+    monkeypatch.delenv("FAKE_MINTX_FAIL_ASSEMBLY")
     worker(path, 2)
-    other = path / "work/genegalleon/New_plant_alba_SRR2/output/transcriptome_assembly/assembled_transcripts_with_isoforms/New_plant_alba_isoform.fa.gz"
+    other = path / "work/mintx/New_plant_alba_SRR2/output/transcriptome_assembly/assembled_transcripts_with_isoforms/New_plant_alba_isoform.fa.gz"
     other.parent.mkdir(parents=True, exist_ok=True)
     other.write_bytes(b"completed output of another species")
     worker(path, 1)
@@ -690,7 +565,7 @@ def test_split_slurm_arrays_preserve_species_identity_and_bound_concurrency(data
     assert "--array=1-2" in commands[0]
     assert "--array=1" in commands[1]
     assert "--dependency=afterany:JOB_ID_sample" in commands[1]
-    # Execute the generated high-index batch locally with the GeneGalleon double.
+    # Execute the generated high-index batch locally with the MinTx double.
     # Local Slurm index 1 must select logical species 3, not species 1.
     subprocess.run(["bash", commands[1][-1]], cwd=dataset_project,
                    env=dict(os.environ, SLURM_ARRAY_TASK_ID="1"), check=True)
@@ -708,7 +583,7 @@ def test_split_slurm_arrays_preserve_species_identity_and_bound_concurrency(data
     assert not any(arg.startswith("--dependency=") for arg in calls[0])
 
 
-@pytest.mark.parametrize('limits,suffix', [({}, ''), ({'jobs': 2}, '%2'), ({'cpus': 8}, '%2')])
+@pytest.mark.parametrize('limits,suffix', [({}, ''), ({'jobs': 2}, '%2'), ({'cpus': 8}, '%8')])
 def test_auto_array_size_preserves_stage_dependencies_and_sparse_retry(dataset_project, monkeypatch, limits, suffix):
     config = dataset_project / 'config/build.yaml'
     cfg = yaml.safe_load(config.read_text())
@@ -731,7 +606,7 @@ def test_auto_array_size_preserves_stage_dependencies_and_sparse_retry(dataset_p
     for task_id in (1, 2, 3):
         env = dict(os.environ, SLURM_ARRAY_TASK_ID=str(task_id))
         if task_id == 2:
-            env['FAKE_GG_FAIL_ASSEMBLY'] = '1'
+            env['FAKE_MINTX_FAIL_ASSEMBLY'] = '1'
         result = subprocess.run(['bash', commands[0][-1]], cwd=dataset_project, env=env,
                                 text=True, capture_output=True)
         assert bool(result.returncode) == (task_id == 2), result.stderr
@@ -881,52 +756,15 @@ def test_auto_array_query_failure_prevents_submission(dataset_project, monkeypat
     assert not list((path / 'jobs').glob('submission_*.json'))
 
 
-def test_extra_native_metadata_file_cannot_shift_species_array_index(dataset_project):
+def test_prepare_pins_min_tx_for_each_worker(dataset_project):
     path = new_dataset(dataset_project)
-    submit(path, until='quant', dry_run=True)
-    (path / "work/genegalleon/New_plant_SRR1/input/amalgkit_metadata/Aardvark_backup.tsv").write_text("unexpected metadata")
-    with pytest.raises(ValueError, match="metadata file set changed"):
+    submit(path, until="quant", dry_run=True)
+    manifest = load(path)
+    assert manifest["software_lock"]["engine"] == "mintx"
+    assert len(manifest["mintx"]) == 2
+    (dataset_project / 'mintx').write_text('changed')
+    with pytest.raises(ValueError, match="registered file changed"):
         worker(path, 1)
-    assert not native_events(path)
-
-
-def test_prepare_resolves_automatic_dependencies_once_and_freezes_the_lock(dataset_project, monkeypatch):
-    import dataset_software
-    root = dataset_project
-    repository = fake_genegalleon(root)
-    config_path = root / "config/build.yaml"
-    cfg = yaml.safe_load(config_path.read_text())
-    cfg["genegalleon"].pop("repository", None)
-    cfg["genegalleon"].pop("image", None)
-    config_path.write_text(yaml.safe_dump(cfg))
-    fields = ["scientific_name", "run", "taxid"]
-    write_tsv(root / "input/automatic.tsv", fields, [dict(zip(fields, ["New plant", "SRR1", "42"]))])
-    calls = []
-    def source(config):
-        calls.append("source")
-        return repository, {"kind": "downloaded_source", "identity": {"revision": config["revision"]},
-                            "files": dataset_software.source_records(repository)}
-    def image(config):
-        calls.append("image")
-        path = repository / "genegalleon.sif"
-        return path, {"kind": "downloaded_image", "identity": {"uri": config["image_uri"]},
-                      "files": [dataset_software.record(path)]}
-    monkeypatch.setattr(dataset_software, "fetch_source", source)
-    monkeypatch.setattr(dataset_software, "fetch_image", image)
-    # Planning must not fetch dependencies even when every upstream stage is missing.
-    assert plan(root, config_path, "input/automatic.tsv")[-1][0]["assembly"] == "pending"
-    assert calls == []
-    path = prepare(root, "automatic", config_path, "input/automatic.tsv")
-    manifest = load(path, check_code=True)
-    assert calls == ["source", "image"]
-    assert manifest["config"]["genegalleon"]["repository"] == str(repository)
-    assert manifest["software_lock"]["source"]["identity"]["revision"] == cfg["genegalleon"]["revision"]
-    cfg["genegalleon"]["revision"] = "f" * 40
-    config_path.write_text(yaml.safe_dump(cfg))
-    submit(path, until='quant', dry_run=True)
-    worker(path, 1)
-    assert calls == ["source", "image"]
-    assert load(path)["software_lock"] == manifest["software_lock"]
 
 
 def test_database_controller_finishes_expression_before_publication(dataset_project, monkeypatch):

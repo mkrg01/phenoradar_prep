@@ -67,8 +67,8 @@ def compact(work, protected, *, apply=False):
     saved = json.loads(receipt.read_text()) if receipt.is_file() else None
     # Earlier archives remain readable/retryable. New archives also retire the
     # native content-digest index, which is a regenerable cache, not a product.
-    roots = tuple(saved.get('roots', ('output', 'downloads'))) if saved else ('output', 'downloads', '.gg_cache')
-    if any(name not in {'output', 'downloads', '.gg_cache'} for name in roots):
+    roots = tuple(saved.get('roots', ('output', 'downloads'))) if saved else ('output', 'downloads')
+    if any(name not in {'output', 'downloads'} for name in roots):
         raise ValueError('unsupported native archive roots')
     candidates = files(work, protected, roots)
     entries = [dict(file_record(p), path=str(p.relative_to(work))) for p in candidates]

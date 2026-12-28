@@ -432,13 +432,14 @@ def register_reference(store, item, cds, provenance=None):
 
 
 def register_busco(store, ref, summary=None, full=None, short=None, lineage="embryophyta_odb12", provenance=None):
+    from product_storage import product_record
     cds = verify(ref["cds"])
     values = busco_full(full, lineage, cds) if full else counts(summary)
     if summary and counts(summary) != values:
         raise ValueError(f"BUSCO summary/full disagree: {ref['species']}")
     record_path = reference_path(store, ref["species"], ref["reference_id"]).parent / "busco.json"
     receipt = {"schema_version": 1, "reference_id": ref["reference_id"], "lineage": lineage,
-               "counts": values, "full": record(full) if full else None,
+               "counts": values, "full": product_record(full) if full else None,
                "short": record(short) if short else None, "provenance": provenance or {"source": "legacy"}}
     with locked(record_path.parent / ".lock"):
         if record_path.exists():

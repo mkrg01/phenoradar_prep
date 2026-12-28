@@ -18,23 +18,23 @@ from test_datasets import dataset_project
 
 
 def fail(build, index, monkeypatch, stage='BUSCO'):
-    monkeypatch.setenv('FAKE_GG_FAIL_' + stage, '1')
+    monkeypatch.setenv('FAKE_MINTX_FAIL_' + stage, '1')
     with pytest.raises(subprocess.CalledProcessError):
         finish(build, index)
-    monkeypatch.delenv('FAKE_GG_FAIL_' + stage)
+    monkeypatch.delenv('FAKE_MINTX_FAIL_' + stage)
 
 
 def leftovers(build, index):
     item = dataset.load(build)['items'][index - 1]
     work = dataset.workspace(build, dataset.load(build), item)
-    out = work / 'output/transcriptome_assembly'
-    reads = out / 'amalgkit_getfastq' / item['row']['species_id'] / item['row']['run']
+    out = work / 'scratch'
+    reads = out / 'reads' / item['row']['species_id'] / item['row']['run']
     reads.mkdir(parents=True, exist_ok=True)
     fastq = reads / 'download.amalgkit.fastq.gz'
     fastq.write_bytes(b'failed sample reads' * 1024)
     partial = reads / 'download.sra.part'
     partial.write_bytes(b'partial download')
-    log = reads / 'download.log'
+    log = work / 'download.log'
     log.write_text('download diagnostics')
     temporary = out / 'tmp/1_native/scratch'
     temporary.parent.mkdir(parents=True, exist_ok=True)
@@ -66,7 +66,7 @@ def test_ordinary_record_holds_failures_and_preserves_failed_reads(sample_projec
 def test_direct_command_excludes_all_incomplete_samples_with_optional_read_only_preview(sample_project, monkeypatch):
     root, cfg, build = sample_project
     finish(build, 1)
-    fail(build, 2, monkeypatch, 'QUANT')
+    fail(build, 2, monkeypatch, 'BUSCO')
     _, failed_fastq, _, failed_log, failed_scratch = leftovers(build, 2)
     _, unstarted_fastq, _, unstarted_log, unstarted_scratch = leftovers(build, 3)
     cli = [sys.executable, str(root / 'workflow/scripts/metadata_catalog.py'), 'record',
@@ -74,7 +74,7 @@ def test_direct_command_excludes_all_incomplete_samples_with_optional_read_only_
     preview = subprocess.run([*cli, '--dry-run'], cwd=root, capture_output=True, text=True, check=True)
     report = json.loads(preview.stdout)
     assert report['excluded_runs'] == ['B1', 'G1']
-    assert report['samples'][1]['stopped_at'] == 'quant'
+    assert report['samples'][1]['stopped_at'] == 'busco'
     assert report['samples'][2]['job_state'] == 'not_started'
     assert not (root / cfg['accepted_samples']).exists()
     assert read_tsv(root / cfg['excluded_accessions']) == []
@@ -85,7 +85,7 @@ def test_direct_command_excludes_all_incomplete_samples_with_optional_read_only_
     assert all(not p.exists() for p in (failed_fastq, unstarted_fastq, failed_scratch, unstarted_scratch))
     assert failed_log.exists() and unstarted_log.exists()
     assert [row['run'] for row in read_tsv(root / cfg['accepted_samples'])] == ['A1']
-    assert dataset.status(build)[1]['assembly'] == dataset.status(build)[1]['busco'] == 'reuse'
+    assert dataset.status(build)[1]['assembly'] == dataset.status(build)[1]['quant'] == 'reuse'
     repeated = subprocess.run(cli, cwd=root, capture_output=True, text=True, check=True)
     assert json.loads(repeated.stdout)['excluded_runs'] == []
 
@@ -140,12 +140,12 @@ def test_plan_does_not_sweep_failures_that_happen_after_review(sample_project, m
 
 def test_plan_can_hold_a_failure_and_exclude_an_already_accepted_low_quality_run(sample_project, monkeypatch):
     root, cfg, build = sample_project
-    monkeypatch.setenv('FAKE_GG_HALF_BUSCO', '1')
+    monkeypatch.setenv('FAKE_MINTX_HALF_BUSCO', '1')
     finish(build, 1)
-    monkeypatch.delenv('FAKE_GG_HALF_BUSCO')
+    monkeypatch.delenv('FAKE_MINTX_HALF_BUSCO')
     catalog.record_successes(root, cfg, build, runs=['A1'])
     definition = yaml.safe_load(cfg['_path'].read_text())
-    definition['metadata_selection']['busco_threshold'] = 0.75
+    definition['metadata_selection']['completeness_threshold'] = 0.75
     cfg['_path'].write_text(yaml.safe_dump(definition))
     cfg = catalog.configuration(root, cfg['_path'])
     fail(build, 2, monkeypatch)
@@ -172,17 +172,12 @@ def test_retry_after_review_invalidates_the_planned_exclusion(sample_project, mo
     assert not (root / cfg['accepted_samples']).exists()
 
 
-@pytest.mark.parametrize('lock_name', ['worker', 'native', 'scratch'])
-def test_locked_failed_sample_is_held_without_deletion(sample_project, monkeypatch, lock_name):
+def test_locked_failed_sample_is_held_without_deletion(sample_project, monkeypatch):
     root, cfg, build = sample_project
     fail(build, 1, monkeypatch)
     work, fastq, _, _, _ = leftovers(build, 1)
     item = dataset.load(build)['items'][0]
-    lock = (Path(dataset.load(build)['config']['store']) / item['species'] / '.worker.lock'
-            if lock_name == 'worker' else work / '.native.lock')
-    if lock_name == 'scratch':
-        lock = work / 'output/transcriptome_assembly/tmp/1_native/.gg_active.lock'
-        lock.touch()
+    lock = Path(dataset.load(build)['config']['store']) / item['species'] / '.worker.lock'
     with lock.open('r') as handle:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         result = catalog.record_successes(root, cfg, build, runs=['A1'], exclude_failed=True)
@@ -198,7 +193,7 @@ def scheduler(monkeypatch, output, accounting=None):
             return subprocess.CompletedProcess(args, 0, output, '')
         return run(args, **kwargs)
     monkeypatch.setattr(subprocess, 'run', fake)
-    monkeypatch.setattr('genegalleon_run.scheduler_states', lambda jobs: accounting or {})
+    monkeypatch.setattr('mintx_run.scheduler_states', lambda jobs: accounting or {})
 
 
 def test_pending_retry_is_held_even_when_previous_attempt_failed(sample_project, monkeypatch):
@@ -288,7 +283,7 @@ def test_cleanup_failure_keeps_decision_and_same_plan_retries_cleanup(sample_pro
     import cleanup_work
     remove = cleanup_work.shutil.rmtree
     def broken(path, *args, **kwargs):
-        if Path(path).name == 'tmp':
+        if Path(path).name == 'scratch':
             raise OSError('temporary filesystem error')
         return remove(path, *args, **kwargs)
     monkeypatch.setattr(cleanup_work.shutil, 'rmtree', broken)
@@ -296,7 +291,7 @@ def test_cleanup_failure_keeps_decision_and_same_plan_retries_cleanup(sample_pro
         result = sample_review.apply_plan(root, cfg, plan)
     assert result['excluded_runs'] == ['A1'] and result['cleanup'][0]['state'] == 'pending'
     assert read_tsv(root / cfg['excluded_accessions'])[0]['accession'] == 'A1'
-    assert temporary.exists() and not fastq.exists()
+    assert temporary.exists() and fastq.exists()
     monkeypatch.setattr(cleanup_work.shutil, 'rmtree', remove)
     repeated = sample_review.apply_plan(root, cfg, plan)
     assert repeated['cleanup_only'] and repeated['cleanup'][0]['state'] == 'complete'
@@ -340,9 +335,9 @@ def test_cli_saved_review_applies_only_selected_rows(sample_project, monkeypatch
 
 def test_busco_rejection_cleans_failed_quant_reads_without_abandoning_other_failures(sample_project, monkeypatch):
     root, cfg, build = sample_project
-    monkeypatch.setenv('FAKE_GG_LOW_BUSCO', '1')
-    fail(build, 1, monkeypatch, 'QUANT')
-    monkeypatch.delenv('FAKE_GG_LOW_BUSCO')
+    monkeypatch.setenv('FAKE_MINTX_LOW_BUSCO', '1')
+    finish(build, 1)
+    monkeypatch.delenv('FAKE_MINTX_LOW_BUSCO')
     _, fastq, _, log, _ = leftovers(build, 1)
     result = catalog.record_successes(root, cfg, build, runs=['A1'])
     assert result['excluded_runs'] == ['A1']
@@ -361,7 +356,7 @@ def test_explicit_abandonment_cleans_a_debug_build_and_preserves_linked_reads(sa
     dataset.submit(build, until='quant', dry_run=True)
     fail(build, 1, monkeypatch)
     work, fastq, _, _, temporary = leftovers(build, 1)
-    runtime = work / f'.genegalleon-runtime-{os.getuid()}'
+    runtime = work / 'scratch'
     assert runtime.is_dir()
     original = root / 'user_reads'
     original.mkdir()

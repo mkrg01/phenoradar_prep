@@ -41,13 +41,21 @@ def _initialize(reference_dir, command="ODB-mapper", prefix="", version="v12", n
         if setup.exists() and json.loads(setup.read_text()) != settings:
             raise ValueError("incomplete reference has different settings; use a new reference directory")
         write_json(setup, settings)
-        env["ODBMAPPER_WORK"] = str(root / "odbmapper")
+        env["ODBMAPPER_WORK_BASE"] = env["ODBMAPPER_WORK"] = str(root / "odbmapper")
         subprocess.run([command, 'SETUP'], env=env, check=True)
         api = subprocess.check_output([command, "CONFIG", "apiver"], env=env, text=True).strip()
-        if not re.fullmatch(re.escape(version) + r'(?:\.\d+)*', api):
+        if not re.fullmatch(re.escape(version) + r'(?:[.-]\d+)?', api):
             raise ValueError(f'ODB-mapper selected {api!r}, requested {version}; install a mapper supporting this release')
+        project = Path(subprocess.check_output([command, "CONFIG", "project"], env=env, text=True).strip())
+        directory = project.parent.name
+        allowed = {version, 'odb' + api[1:].replace('-', 'v').replace('.', 'v')}
+        if directory not in allowed or project != root / "odbmapper" / directory / "pipeline":
+            raise ValueError(f"unexpected Orthologer project directory: {project}")
+        # 3.9 uses the resolved database ID, e.g. odb13v0. Freeze it before download.
+        if directory != version:
+            env["ODBAPI_URL_VERSION"] = directory
         subprocess.run([command, 'DOWNLOAD', str(node)], env=env, check=True)
-        data = root / "odbmapper" / version / "data"
+        data = project.parent / "data"
         files = sorted(p for p in data.rglob("*") if p.is_file())
         if sum(p.stat().st_size for p in files) < 1024**2:
             raise ValueError(f"downloaded reference looks incomplete: {data}")
@@ -57,7 +65,7 @@ def _initialize(reference_dir, command="ODB-mapper", prefix="", version="v12", n
         print(f"Recording SHA256 checksums for {len(files)} reference files", flush=True)
         inventory = [{"relative_path": str(p.relative_to(data)), **file_record(p)} for p in files]
         write_json(root / "files.json", inventory)
-        write_json(marker, {"created_at": now(), "version": version, "api_version": api, "node": node,
+        write_json(marker, {"created_at": now(), "version": version, "api_version": api, "mapper_directory": directory, "node": node,
                             "data_dir": str(data), "inventory": file_record(root / "files.json"),
                             "software": software_records(command, prefix)})
 

@@ -69,13 +69,13 @@ After sample processing, use the build name printed by `submit`:
 ./run_metadata.sh record --build results/BUILD
 ```
 
-`record` applies `metadata_selection.busco_threshold` (default `0.5`, counting
+`record` applies `mintx.completeness_threshold` (default `0.5`, counting
 single-copy and duplicated BUSCOs):
 
 | Sample result | Action |
 | --- | --- |
 | Assembly, BUSCO, and quantification complete; BUSCO passes | Register in `accepted_samples.tsv` |
-| BUSCO complete; new run below the threshold | Add to `excluded_accessions.tsv`, even if quantification failed |
+| BUSCO complete; new run below the threshold | Add to `excluded_accessions.tsv`, after CDS and group TPM are available |
 | Incomplete processing | Keep eligible for retry |
 
 Use `--dry-run` to preview decisions and cleanup, or `--runs SRR123 SRR456` to
@@ -131,7 +131,7 @@ when the BUSCO threshold changes; choose `exclude` explicitly to withdraw one.
 | `provenance.json`, `accepted_samples.provenance.json` | Metadata and QC history |
 
 Keep settings and reviewed records in Git. A build's `database/source_metadata.tsv`
-preserves its input metadata. To use the pinned image's curation rules, run
+preserves its input metadata. To use the installed AMALGKIT curation rules, run
 `./run_metadata.sh rules --replace`.
 
 ## Adding another dataset
