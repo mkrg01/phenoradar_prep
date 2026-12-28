@@ -15,6 +15,7 @@ dependencies:
   - brotli-python
   - matplotlib-base=3.10.6
   - numpy
+  - h5py
   - pandas=2.2.3
   - pyyaml
   - requests

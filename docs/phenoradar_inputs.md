@@ -49,6 +49,44 @@ Omit `--download-kegg-names` for OrthoDB alone. For offline KEGG use
 responses `ko.tsv`, `module.tsv` and `pathway.tsv`. Preserve this snapshot
 when reusing a run. Name updates leave the original memberships unchanged.
 
+## Cell-type CPM for the Rust workflow
+
+Run this optional step once per atlas, independently of the cohort or fit.
+It requires Python with NumPy and h5py (`conda install -c conda-forge numpy h5py`).
+Use a new output directory.
+
+```sh
+python workflow/scripts/prepare_cell_type_cpm.py \
+  --h5ad atlas.h5ad --gene-to-orthogroup gene_to_orthogroup.tsv.gz \
+  --out annotations/atlas
+```
+
+- Supply raw counts in `X` or use `--counts-layer counts` for `layers/counts`.
+  Dense, CSR and CSC matrices can contain individual cells or pseudobulk rows.
+- The mapping TSV or TSV.gz needs `gene_id` and `orthogroup`. Match the unique
+  H5AD variable names exactly and use the same OG level and release as the fit.
+  Duplicate pairs count once. A gene assigned to multiple OGs counts in each.
+- Labels come from `obs.cell_type` by default. Override with `--cell-type-col`.
+  Blank and unknown labels are omitted by default. Repeat `--cell-type NAME`
+  to choose a subset in order.
+
+For each cell type, counts are pooled across observations before normalization.
+OG CPM is one million times the sum for its mapped genes divided by the total
+for **all** genes, including unmapped genes. Unmatched OGs and cell types with
+zero library size are omitted. Measured zero counts stay zero.
+
+Use the result in either PhenoRadar mode. Paths are relative to the run YAML.
+
+```yaml
+enrichment:
+  cell_type_cpm: annotations/atlas/cell_type_cpm.tsv
+```
+
+Check `cell_type_summary.tsv` for library sizes, mapped counts and inclusion.
+`n_obs` counts input rows, which can already be pooled. The accompanying
+`cell_type_provenance.json` records the matrix, labels, mapping coverage and
+input and output checksums.
+
 ## Expression settings
 
 ```yaml
