@@ -435,8 +435,14 @@ def _prepare(root, name, config, metadata=None, analysis_config=None, prepared_a
     finally:
         if staging.exists(): shutil.rmtree(staging)
     if verify_after_prepare:
-        from build_dispatch import verify_and_stage
-        verify_and_stage(target, load(target))
+        from build_dispatch import update_verification, verify_and_stage
+        try:
+            rebuilds = verify_and_stage(target, load(target))
+        except Exception as error:
+            update_verification(target, 'failed', error=str(error), location='local')
+            raise
+        update_verification(target, 'complete', phase='finished', finished_at=now(),
+                            rebuilds=rebuilds, location='local')
     return target
 
 

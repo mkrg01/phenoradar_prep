@@ -120,6 +120,21 @@ def validate_conditions(item, product, database, cfg):
         raise ValueError(f'incompatible MinTx product for {name}, rebuild from reads')
 
 
+def validate_screened(item, sample, database, cfg):
+    """Audit the three published MinTx products for a sample excluded before mapping."""
+    from sample_processing import native_processing
+    stages = sample['products']
+    reference = stages['reference']
+    validate_conditions(item, dict(row=sample['row'], cds=reference['cds'],
+                                   reference_id=reference['reference_id'],
+                                   processing=native_processing(stages)), database, cfg)
+    counts(stages['busco']['counts'])
+    for stage, field in [('reference', 'cds'), ('busco', 'full'), ('quant', 'abundance')]:
+        if stages[stage]['reference_id'] != reference['reference_id']:
+            raise ValueError(f"screened sample CDS identity differs: {item['species']}")
+        verify(stages[stage][field])
+
+
 def validate_product(item, product, database, tables, cfg, verify_files=True, mapping_root=None,
                      json_documents=None, check_files=True):
     validate_conditions(item, product, database, cfg)

@@ -88,6 +88,20 @@ def test_screened_products_survive_portable_publication(dataset_project, fake_od
     db = load_complete(build)
     assert set(db["screened"]) == {"Gamma_plant_G1"}
     assert len(db["products"]) == 2
+    from build_reports import progress, read_context, verify_progress
+    report = progress(build, read_context(build))
+    verify_progress(build, report)
+    assert [row["verification"] for row in report["samples"]] == ["verified"] * 3
+    screened = db["screened"]["Gamma_plant_G1"]["products"]
+    for stage, field in [("reference", "cds"), ("busco", "full"), ("quant", "abundance")]:
+        path = Path(screened[stage][field]["path"])
+        moved = path.with_suffix(".missing")
+        path.rename(moved)
+        try:
+            verify_progress(build, report)
+            assert [r["species"] for r in report["samples"] if r["verification"] == "failed"] == ["Gamma_plant_G1"]
+        finally:
+            moved.rename(path)
     cfg["mintx"]["completeness_threshold"] = 0
     cfg["reuse_from"] = "auto"
     config.write_text(yaml.safe_dump(cfg))

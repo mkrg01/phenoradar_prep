@@ -97,8 +97,20 @@ def test_immediate_prepare_filters_before_product_verification(dataset_project):
     alpha = data['products']['Alpha_plant_A1']['cds']
     (database / alpha['path']).write_bytes(b'damaged excluded sample')
     build = prepare(root, 'immediate', config)
+    state = json.loads((build / 'jobs/verification.json').read_text())
+    assert (state['state'], state['phase'], state['location']) == ('complete', 'finished', 'local')
     assert [i['row']['run'] for i in load(build)['items']] == ['B1', 'G1']
     assert not (build / 'jobs/status/Alpha_plant_A1.sample.json').exists()
+
+
+def test_immediate_prepare_reports_failure(dataset_project):
+    root = dataset_project
+    config = policy(root, 'error')
+    remove(root, 42)
+    with pytest.raises(ValueError, match='taxids absent'):
+        prepare(root, 'strict', config)
+    state = json.loads((root / 'results/strict/jobs/verification.json').read_text())
+    assert state['state'] == 'failed' and 'taxids absent' in state['error']
 
 
 def test_merged_ids_remain_eligible_without_changing_identity(dataset_project):

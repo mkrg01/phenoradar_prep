@@ -240,7 +240,7 @@ def verify_progress(path, report):
     from dataset import item_products, load
     from dataset_assets import verify
     from build_products import load_complete
-    from database_reuse import validate_product
+    from database_reuse import validate_product, validate_screened
     from mapping_tables import load_tables
     path = Path(path).resolve()
     manifest = load(path)
@@ -260,7 +260,9 @@ def verify_progress(path, report):
         if name not in items:
             continue
         try:
-            if database:
+            if database and name in database['screened']:
+                validate_screened(items[name], database['screened'][name], database, manifest['config'])
+            elif database:
                 validate_product(items[name], database['products'][name], database, tables, manifest['config'])
             elif candidates is not None:
                 chosen = candidates['samples'].get(name)
