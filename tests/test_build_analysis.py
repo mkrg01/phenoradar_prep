@@ -50,6 +50,23 @@ def test_analysis_species_list_is_enabled_by_input_path(dataset_project, mode):
     assert analysis.load(run)['selection'] == report
 
 
+def test_analysis_freezes_rooting_guide(dataset_project):
+    root = dataset_project
+    build = imported(root)
+    config = root / 'config/analysis.yaml'
+    cfg = yaml.safe_load(config.read_text())
+    cfg['inputs'].update(species_trait=None, rooting_guide='input/guide.nwk')
+    config.write_text(yaml.safe_dump(cfg))
+    guide = root / 'input/guide.nwk'
+    original = '(Alpha_plant,(Beta_sp-X,Gamma_plant));'
+    guide.write_text(original)
+    run = analysis.prepare(root, 'guided', config, build)
+    guide.write_text('(Gamma_plant,(Beta_sp-X,Alpha_plant));')
+    recorded = Path(analysis.load(run)['pipeline']['phylogeny']['rooting_guide'])
+    assert recorded == run / 'input/rooting_guide.nwk'
+    assert recorded.read_text() == original
+
+
 def test_analysis_requires_completed_build_and_rejects_build_settings(dataset_project):
     root = dataset_project
     imported(root)

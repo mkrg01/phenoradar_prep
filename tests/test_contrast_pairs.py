@@ -316,7 +316,7 @@ def test_root_validator_accepts_complete_clade_and_rejects_nonmonophyly(tmp_path
 @pytest.mark.parametrize(("selector", "guide_text", "method"), [
     ("O", "(O,A,(B,C));", "astral_anchor"),
     ("auto", "(O,(A,B,C));", "astral_anchor"),
-    ("auto", "(O,A,(B,C));", "nwkit_taxonomy"),
+    ("auto", "(O,A,(B,C));", "astral_anchor"),
 ])
 def test_singleton_astral_root_is_preserved(tmp_path, monkeypatch, selector, guide_text, method):
     names = ["O", "A", "B", "C"]
@@ -327,24 +327,26 @@ def test_singleton_astral_root_is_preserved(tmp_path, monkeypatch, selector, gui
     write_tsv(metadata, ["species", "busco_percent"],
               [dict(species=name, busco_percent=100 - i) for i, name in enumerate(names)])
     guide.write_text(guide_text)
+    lookups = []
+
+    def lookup(source, queries, samples):
+        lookups.append(source)
+        return dict(source=source, matched=names, matched_species=len(names), outgroup=["O"])
+
+    monkeypatch.setattr("rooting_reference.fetch_reference", lookup)
     prepare_root(samples, metadata, anchor, anchor_qc, outgroup=selector, tree=guide, for_anchor=True)
+    expected = ["opentree", "timetree"] if selector == "auto" and guide_text == "(O,A,(B,C));" else []
+    assert lookups == expected
     assert anchor.read_text() == "O\n"
     raw, raw_qc, output, qc, outgroup, rooting_qc = [
         tmp_path / name for name in ("astral.nwk", "astral.json", "rooted.nwk", "rooted.json",
                                      "outgroup.txt", "outgroup.json")]
     raw.write_bytes(b"(O:2.000,((A:4,B:5)0.8000:7,C:6)1.00:2);\n")
     raw_qc.write_text(json.dumps({"astral_root_anchor": "O"}))
-    lookups = []
-
-    def lookup(*args):
-        lookups.append(True)
-        return ["O"], {"source": "nwkit", "method": "nwkit_taxonomy"}
-
-    monkeypatch.setattr("phylogeny_root.taxonomy_split", lookup)
     monkeypatch.setattr("phylogeny_root.root_on_outgroup",
                         lambda *args: pytest.fail("ASTRAL split should be preserved"))
     root_species_tree(samples, raw, raw_qc, anchor_qc, output, qc, outgroup, rooting_qc)
-    assert len(lookups) == int(method == "nwkit_taxonomy")
+    assert lookups == expected
     assert output.read_bytes() == raw.read_bytes()
     assert outgroup.read_text() == "O\n"
     assert json.loads(rooting_qc.read_text())["method"] == method
@@ -356,7 +358,7 @@ def test_automatic_anchor_and_multispecies_root_are_independent(tmp_path, tiny_i
     from itertools import combinations
     from common import write_json
     from phylogeny_outgroup import validate_root
-    from nwkit import root as nwkit_root
+    from rooting_reference import reference_split
 
     samples, metadata, guide, anchor, anchor_qc = [
         tmp_path / name for name in ["samples.tsv", "metadata.tsv", "guide.nwk", "anchor.txt", "anchor.json"]]
@@ -376,10 +378,7 @@ def test_automatic_anchor_and_multispecies_root_are_independent(tmp_path, tiny_i
          "taxid": i, "cds": "unused"} for i, name in enumerate(scores, 100)])
     write_tsv(metadata, ["species", "busco_percent"], [
         {"species": name, "busco_percent": score} for name, score in scores.items()])
-    guide.write_text("((O1,O2),(A,(B,C)));\n")
-    prepare_root(samples, metadata, anchor, anchor_qc, tree=guide, for_anchor=True)
-    assert anchor.read_text() == "O1\n"
-    assert json.loads(anchor_qc.read_text())["outgroup"] == ["O1", "O2"]
+    ncbi_tree(samples, taxonomy_db, guide, tmp_path / "taxids.tsv")
 
     raw, raw_qc, output, qc, outgroup, rooting_qc = [
         tmp_path / name for name in
@@ -388,30 +387,29 @@ def test_automatic_anchor_and_multispecies_root_are_independent(tmp_path, tiny_i
     write_json(raw_qc, {"astral_root_anchor": "O1", "outgroup": ["O1"], "branch_length_method": "CASTLES-II"})
     attempts = []
 
-    def external_guide(reference):
-        def lookup(tree, args):
-            attempts.append(reference)
-            names, _, _ = nwkit_root._get_timetree_name_mapping(tree, args)
-            assert set(names) == {f"Plant {name}" for name in scores}
-            if source != reference:
-                raise ValueError(f"no {reference} guide")
-            return {"O1", "O2"}, set(scores), set()
-        return lookup
+    def external_guide(reference, queries, groups):
+        attempts.append(reference)
+        assert set(queries) == {f"Plant {name}" for name in scores}
+        if source != reference:
+            raise ValueError(f"no {reference} guide")
+        return reference_split("((O1,O2),(A,(B,C)));", {s: f"Plant_{s}" for s in scores}, groups, reference)
 
-    monkeypatch.setattr(nwkit_root, "_build_opentree_reference_tree", external_guide("opentree"))
-    monkeypatch.setattr(nwkit_root, "_build_timetree_reference_tree", external_guide("timetree"))
+    monkeypatch.setattr("rooting_reference.fetch_reference", external_guide)
     args = (samples, raw, raw_qc, anchor_qc, output, qc, outgroup, rooting_qc)
     if source == "failure":
-        with pytest.raises(ValueError, match=r"Specify phylogeny\.outgroup.*ncbi:.*opentree:.*timetree:"):
-            root_species_tree(*args, taxonomy_db=taxonomy_db)
-        assert attempts == ["opentree", "timetree"] and not output.exists()
+        with pytest.raises(ValueError, match=r"Specify phylogeny\.outgroup.*opentree:.*timetree:"):
+            prepare_root(samples, metadata, anchor, anchor_qc, tree=guide, for_anchor=True)
+        assert attempts == ["opentree", "timetree"] and not anchor.exists()
         prepare_root(samples, metadata, anchor, anchor_qc, outgroup=["O1", "O2"], for_anchor=True)
         root_species_tree(*args)
         assert attempts == ["opentree", "timetree"]
         assert outgroup.read_text().splitlines() == ["O1", "O2"]
         return
+    prepare_root(samples, metadata, anchor, anchor_qc, tree=guide, for_anchor=True)
+    assert anchor.read_text() == "O1\n"
+    assert json.loads(anchor_qc.read_text())["outgroup"] == ["O1", "O2"]
     root_species_tree(*args, taxonomy_db=taxonomy_db)
-    assert attempts == {"ncbi": [], "opentree": ["opentree"], "timetree": ["opentree", "timetree"]}[source]
+    assert attempts == ([] if source == "ncbi" else ["opentree", "timetree"])
     assert outgroup.read_text().splitlines() == ["O1", "O2"]
     report = json.loads(qc.read_text())
     assert report["astral_root_anchor"] == "O1" and report["outgroup"] == ["O1", "O2"]

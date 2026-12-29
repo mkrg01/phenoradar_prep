@@ -13,6 +13,8 @@ def phylogeny_samples(wc):
 def phylogeny_root_guide(wc):
     if PHY["outgroup"] != "auto":
         return []
+    if PHY.get("rooting_guide"):
+        return [PHY["rooting_guide"]]
     if wc.phylo_branch == REPRESENTATIVES_REL:
         return [checkpoints.select_contrast_representatives.get().output.tree]
     if wc.phylo_branch == PHYLO_BRANCHES["phenotyped"]:
@@ -295,7 +297,7 @@ rule root_busco_species_tree:
         tree_qc=f"{PHYLO_RUN}/rooting/astral.json",
         code=f"{SCRIPTS}/phylogeny_root.py",
         helpers=[f"{SCRIPTS}/{name}.py" for name in
-                 ["common", "phylogeny_outgroup", "sample_identity", "infer_phylogeny", "busco_phylogeny", "nwkit_runtime"]]
+                 ["common", "phylogeny_outgroup", "sample_identity", "infer_phylogeny", "busco_phylogeny", "nwkit_runtime", "rooting_reference"]]
     output:
         tree=f"{PHYLO_RUN}/species_tree.nwk",
         qc=f"{PHYLO_RUN}/species_tree.json",

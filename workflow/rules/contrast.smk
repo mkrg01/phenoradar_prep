@@ -24,13 +24,15 @@ rule prepare_phylogeny_anchor:
         metadata=f"{META}/metadata_high_busco.tsv",
         tree=phylogeny_root_guide,
         code=f"{SCRIPTS}/phylogeny_root.py",
-        helpers=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/phylogeny_outgroup.py", f"{SCRIPTS}/sample_identity.py", f"{SCRIPTS}/nwkit_runtime.py"]
+        helpers=[f"{SCRIPTS}/{name}.py" for name in
+                 ["common", "phylogeny_outgroup", "sample_identity", "nwkit_runtime", "rooting_reference"]]
     output:
         anchor=f"{PHYLO_RUN}/rooting/anchor.txt",
         qc=f"{PHYLO_RUN}/rooting/anchor.json"
     params:
         outgroup=json.dumps(PHY["outgroup"]),
-        tree_flag="--tree" if PHY["outgroup"] == "auto" else ""
+        tree_flag=("" if PHY["outgroup"] != "auto" else
+                   "--rooting-guide" if PHY.get("rooting_guide") else "--tree")
     conda: "../envs/dating.yaml"
     resources: mem_mb=4000
     log: f"{LOG}/{{phylo_branch}}/rooting/anchor.log"

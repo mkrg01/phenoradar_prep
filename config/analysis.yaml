@@ -3,6 +3,7 @@ build: results/angiosperm_leaf_20260928  # Completed build directory or database
 inputs:
   species_trait: input/species_trait.tsv  # Species traits (TSV); null when traits are unused.
   species_list: null  # Species/sample IDs, one per line; a path enables filtering, null disables it.
+  rooting_guide: null  # Optional rooted Newick with species or sample IDs for automatic rooting.
   fossil_calibration_map: null  # Optional reviewed AngioCal fossil ID to tree-tip mapping.
 trait: C4  # Trait-table column; use C4 when a C4 column is provided.
 selection:

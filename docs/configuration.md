@@ -79,6 +79,7 @@ while resuming builds.
 | `exclude_species` | Omit biological species IDs (all their samples) or exact sample IDs |
 | `selection.completeness_threshold` | Minimum MinTx complete marker fraction per sample; default `0.5` |
 | `inputs.fossil_calibration_map` | Optional reviewed AngioCal fossil-to-tip mapping |
+| `inputs.rooting_guide` | Optional [rooted Newick](phylogeny.md#rooting) for `phylogeny.outgroup: auto` |
 | `phylogeny.dating.calibration_source` | `angiocal` (default) or `timetree` for [tree dating](dating.md) |
 | `execution` | Job resources and total limits for this analysis |
 

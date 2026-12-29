@@ -12,7 +12,7 @@ KEYS = {
     "alignment": "enabled min_sample_fraction trimal_mode",
     "kegg": "enabled ambiguity",
     "phylogeny": "trees lineage "
-        "outgroup max_markers min_protein_length max_unknown_fraction "
+        "outgroup rooting_guide max_markers min_protein_length max_unknown_fraction "
         "min_taxa trimal_mode dating contrast_pairs taxonomy_check",
     "phylogeny.dating": "enabled calibration_source",
     "phylogeny.contrast_pairs": "enabled",
@@ -93,6 +93,9 @@ def validate_keys(config):
                 or trait.startswith(("contrast_pair_id_", "phylogenetic_block_id_", "expanded_pair_clade_id_"))):
             raise ValueError("trait conflicts with a reserved output column")
     phylogeny = config.get("phylogeny", {})
+    guide = phylogeny.get("rooting_guide")
+    if guide is not None and (not isinstance(guide, str) or not guide.strip()):
+        raise ValueError("phylogeny.rooting_guide must be a Newick file path or null")
     if "min_taxa" in phylogeny:
         fraction = phylogeny["min_taxa"]
         if type(fraction) not in {int, float} or not 0 <= fraction <= 1:

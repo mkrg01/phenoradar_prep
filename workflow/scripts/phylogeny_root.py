@@ -3,9 +3,7 @@
 import argparse
 import json
 import sqlite3
-import tempfile
 from pathlib import Path
-from types import SimpleNamespace
 
 from common import atomic_writer, file_record, now, read_tsv, write_json, write_tsv
 from sample_identity import species_id
@@ -88,16 +86,8 @@ def anchor_clade(tree, scores, taxa):
     return sorted(min(children, key=rank)), detail
 
 
-def has_singleton_guide_root(selection, sample_count):
-    """Recognize a resolved NCBI split with one outgroup sample."""
-    species_counts = selection.get("basal_species_counts", [])
-    return (selection.get("source") == "ncbi"
-            and selection.get("basal_clade_sizes") == [1, sample_count - 1]
-            and len(species_counts) == 2
-            and species_counts[0] == 1 and species_counts[1] > 1)
-
-
-def prepare_root(samples, metadata, output, qc, outgroup="auto", tree=None, for_anchor=False):
+def prepare_root(samples, metadata, output, qc, outgroup="auto", tree=None, for_anchor=False,
+                 rooting_guide=None):
     if not (isinstance(outgroup, str) and outgroup.strip() or
             isinstance(outgroup, list) and outgroup and all(isinstance(n, str) and n.strip() for n in outgroup)):
         raise ValueError("outgroup must be auto, a species/sample ID or a nonempty list of IDs")
@@ -117,12 +107,26 @@ def prepare_root(samples, metadata, output, qc, outgroup="auto", tree=None, for_
         detail = {"source": "explicit"}
     else:
         from ete4 import Tree
+        from rooting_reference import external_references, local_reference
+
         scores = {r["species"]: float(r["busco_percent"]) for r in read_tsv(metadata)}
-        guide = Tree(Path(tree).read_text(), parser=9)
-        if set(guide.leaf_names()) != set(rows):
-            raise ValueError("rooting guide species differ from selected dataset")
-        outgroup, detail = anchor_clade(guide, scores, taxa)
-        detail["guide"] = file_record(tree)
+        if rooting_guide:
+            references = [local_reference(rooting_guide, rows)]
+            detail = {"guide": file_record(rooting_guide)}
+        else:
+            guide = Tree(Path(tree).read_text(), parser=9)
+            if sorted(guide.leaf_names()) != sorted(rows):
+                raise ValueError("rooting guide species differ from selected dataset")
+            candidate, detail = anchor_clade(guide, scores, taxa)
+            detail["guide"] = file_record(tree)
+            if len(detail["basal_clade_sizes"]) == 2:
+                references = [dict(source="ncbi", matched=sorted(rows), outgroup=candidate,
+                                   matched_species=len(set(taxa.values())))]
+            else:
+                references, errors = external_references(rows, Path(qc).parent)
+                detail["reference_errors"] = errors
+        outgroup = references[0]["outgroup"]
+        detail.update(source=references[0]["source"], references=references)
     outgroup = outgroup_ids(outgroup)
     validate_outgroup(rows, outgroup)
     labels = outgroup
@@ -138,42 +142,6 @@ def prepare_root(samples, metadata, output, qc, outgroup="auto", tree=None, for_
                     "created_at": now()})
 
 
-def taxonomy_split(tree, rows, taxonomy_db, directory):
-    """Use nwkit's default taxonomy sources to find the root split."""
-    nwkit = nwkit_backend()
-    from nwkit.root import DEFAULT_TAXONOMY_SOURCE_CHAIN, taxonomy_rooting, transfer_root
-
-    Path(directory).mkdir(parents=True, exist_ok=True)
-    sources = DEFAULT_TAXONOMY_SOURCE_CHAIN.split(",")
-    with tempfile.TemporaryDirectory(prefix=".rooting-", dir=directory) as tmp:
-        names = Path(tmp) / "species_map.tsv"
-        write_tsv(names, ["leaf_name", "species_label", "taxonomy_query"],
-                  [{"leaf_name": name, "species_label": species_id(row),
-                    "taxonomy_query": row.get("scientific_name") or species_id(row).replace("_", " ")}
-                   for name, row in rows.items()])
-        errors = []
-        for source in sources:
-            try:
-                if source == "ncbi":
-                    rooted = transfer_root(tree.copy(), ncbi_guide(rows, taxonomy_db), verbose=True,
-                                           redistribute_root_length=False)
-                else:
-                    rooted = taxonomy_rooting(tree.copy(), taxonomy_source=source, verbose=True,
-                                              args=SimpleNamespace(download_dir=tmp, species_map_tsv=str(names)))
-                break
-            except ValueError as exc:
-                errors.append(f"{source}: {exc}")
-        else:
-            raise ValueError("Automatic rooting failed. Specify phylogeny.outgroup explicitly. "
-                             + " | ".join(errors))
-
-    outgroup = min((sorted(child.leaf_names()) for child in rooted.children), key=len)
-    detail = {"source": "nwkit", "method": "nwkit_taxonomy", "nwkit_version": nwkit.__version__,
-              "taxonomy_sources": sources, "taxonomy_source": source,
-              "taxonomy_db": file_record(taxonomy_db)}
-    return outgroup, detail
-
-
 def root_species_tree(samples, tree, tree_qc, anchor_qc, output, qc, outgroup_file,
                       rooting_qc, taxonomy_db=None):
     from infer_phylogeny import read_tree
@@ -187,10 +155,21 @@ def root_species_tree(samples, tree, tree_qc, anchor_qc, output, qc, outgroup_fi
         raise ValueError("ASTRAL tree and anchor selection disagree")
     validate_root(inferred, [anchor])
     if selection["requested"] == "auto":
-        if selection.get("outgroup") == [anchor] and has_singleton_guide_root(selection, len(rows)):
-            outgroup, detail = [anchor], {"source": "ncbi"}
-        else:
-            outgroup, detail = taxonomy_split(inferred, rows, taxonomy_db, Path(output).parent)
+        from rooting_reference import project_references
+
+        if (not selection.get("references")
+                or selection["samples"]["sha256"] != file_record(samples)["sha256"]):
+            raise ValueError("Rooting evidence is missing or stale. Rerun phylogeny_prepare.")
+        references = selection["references"]
+        outgroup = project_references(inferred, rows, references)
+        detail = {"source": selection["source"], "nwkit_version": nwkit_backend().__version__,
+                  "taxonomy_source": selection["source"],
+                  "taxonomy_sources": [r["source"] for r in references],
+                  "matched_species": {r["source"]: r["matched_species"] for r in references}}
+        if taxonomy_db and selection["source"] == "ncbi":
+            detail["taxonomy_db"] = file_record(taxonomy_db)
+        if outgroup != [anchor]:
+            detail["method"] = "nwkit_taxonomy" if selection["source"] != "guide" else "reference_guide"
     else:
         outgroup = outgroup_ids(selection["outgroup"])
         detail = {"source": "explicit"}
@@ -240,6 +219,7 @@ if __name__ == "__main__":
     p.add_argument("--outgroup", default="auto")
     p.add_argument("--outgroup-json", dest="outgroup", type=json.loads, default=argparse.SUPPRESS)
     p.add_argument("--tree")
+    p.add_argument("--rooting-guide")
     p.add_argument("--for-anchor", action="store_true")
     p = sub.add_parser("root_species_tree")
     for name in ["samples", "tree", "tree-qc", "anchor-qc", "output", "qc", "outgroup-file", "rooting-qc"]:

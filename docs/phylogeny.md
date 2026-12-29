@@ -60,21 +60,27 @@ Each selector expands to all selected samples of that biological species.
 The complete group must lie on one side of a split in the molecular tree;
 a nonmonophyletic group stops inference. No extra species are added.
 
-`auto` chooses the smallest basal lineage in the frozen NCBI guide by species
-count and uses its most BUSCO-complete sample as the ASTRAL anchor. An explicit
-outgroup uses the first sample in sorted order. See `rooting/anchor.json`.
+With `auto`, the workflow first resolves a candidate split for ASTRAL.
 
-When a single explicitly selected sample matches the validated ASTRAL root,
-the workflow copies the ASTRAL Newick verbatim and records `method: astral_anchor`
-in `rooting/outgroup.json`. In `auto` mode, the same rule applies when the
-frozen NCBI guide has two basal branches, one with just the anchor sample and
-the other with multiple species.
+1. To supply your own rooted Newick, set `inputs.rooting_guide` in the analysis
+   YAML. Use species or sample IDs. The guide is copied into the analysis and
+   takes precedence over taxonomy lookups.
+2. Otherwise, a binary root in the frozen NCBI guide supplies the split.
+3. For an unresolved NCBI root, scientific names are sent to OpenTree and
+   TimeTree. OpenTree uses unique OTT IDs and checks available NCBI TaxIDs.
+   TimeTree uses unique exact names. Successful splits are cached in
+   `rooting/*.split.json` for the same selection.
 
-For other `auto` cases, nwkit tries NCBI, OpenTree, and TimeTree in that order.
-The latter two query by scientific name. If the references cannot resolve a
-split, check `rooting/outgroup.log` and specify `phylogeny.outgroup` explicitly.
-More than two basal clades in `rooting/anchor.json` indicate an unresolved
-NCBI root. Use independent phylogenetic evidence to choose an explicit outgroup.
+Partial guides need at least three matched species spanning both original root
+branches. Unmatched samples stay in the molecular tree. ASTRAL uses the most
+complete sample on the smaller matched side of the first usable guide.
+Explicit outgroups bypass guides and use the first sample in sorted order.
+
+After inference, every usable guide must identify the same unique edge.
+An ambiguous or conflicting root stops the workflow. Check `rooting/anchor.json`
+and the rooting logs, then supply a reviewed guide or an explicit outgroup.
+`rooting/outgroup.json` records the final split. A single-sample split at
+the anchor preserves the original ASTRAL Newick byte for byte.
 
 Outgroup selection is independent of BUSCO marker selection and gene-tree
 inference. A change to the outgroup alone leaves those steps eligible for

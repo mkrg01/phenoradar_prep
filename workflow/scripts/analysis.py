@@ -42,7 +42,10 @@ def settings(root, config, build=None):
     cfg.pop('execution', None)
     cfg['slurm'] = merge_slurm(execution_config(base_config), execution_config(override), build=False)
     if 'lineage' in cfg['phylogeny']: raise ValueError('BUSCO lineage belongs to build.yaml')
-    if set(cfg['inputs']) - {'species_trait','species_list','fossil_calibration_map'}: raise ValueError('unknown analysis input')
+    if set(cfg['inputs']) - {'species_trait','species_list','fossil_calibration_map','rooting_guide'}:
+        raise ValueError('unknown analysis input')
+    if 'rooting_guide' in cfg['phylogeny']:
+        raise ValueError('set inputs.rooting_guide in the analysis configuration')
     source = inside(root, absolute(root, build or cfg['build']))
     source = inside(root, completion_path(source))
     completed = load_complete(source)
@@ -62,6 +65,9 @@ def settings(root, config, build=None):
     requested = names
     sample_rows = [dict(p['row'], species=name) for name, p in completed['products'].items()]
     inputs = cfg['inputs']
+    guide = inputs.get('rooting_guide')
+    if guide is not None and (not isinstance(guide, str) or not guide.strip()):
+        raise ValueError('inputs.rooting_guide must be a Newick file path or null')
     if inputs.get('fossil_calibration_map') and resolved['phylogeny']['dating']['calibration_source'] == 'timetree':
         raise ValueError('inputs.fossil_calibration_map requires phylogeny.dating.calibration_source: angiocal')
     resolved['selection']['species_list'] = bool(inputs.get('species_list'))
@@ -119,6 +125,9 @@ def prepare(root, name, config, build=None):
             link_file(verify(entry), inputs / relative)
         for key, filename in [('species_trait','species_trait.tsv'), ('fossil_calibration_map','fossil_calibration_map.tsv')]:
             if cfg['inputs'].get(key): shutil.copy2(absolute(root,cfg['inputs'][key]), inputs / filename)
+        if cfg['inputs'].get('rooting_guide'):
+            shutil.copy2(absolute(root, cfg['inputs']['rooting_guide']), inputs / 'rooting_guide.nwk')
+            resolved['phylogeny']['rooting_guide'] = str(target / 'input/rooting_guide.nwk')
         # One frozen selection combines the user list and explicit exclusions.
         (inputs / 'species_list.txt').write_text(''.join(s + '\n' for s in requested))
         resolved['selection']['species_list'] = True

@@ -499,20 +499,23 @@ def test_outgroup_change_reuses_marker_plan(tmp_path, workflow_project, seed_tax
     phylogeny = workflow_project / "results/test/phylogeny/all"
     anchor = phylogeny / "rooting/anchor.txt"
 
-    def prepare(outgroup):
+    def prepare(outgroup, guide=None):
         config.write_text(yaml.safe_dump({"run_name": "test", "phylogeny": {
-            "trees": ["all"], "outgroup": outgroup,
+            "trees": ["all"], "outgroup": outgroup, "rooting_guide": guide,
         }}))
         result = subprocess.run(argv, cwd=workflow_project, env=env, text=True,
                                 capture_output=True, timeout=120)
         assert result.returncode == 0, result.stdout + result.stderr + "\n".join(
             path.read_text()[-3000:] for path in (tmp_path / "logs").rglob("*.log"))
-        assert anchor.read_text().splitlines() == [outgroup]
+        assert anchor.read_text().splitlines() == [species[2] if guide else outgroup]
 
     prepare(species[0])
     marker_plan = {path: path.stat().st_mtime_ns for path in (phylogeny / "plan").iterdir()}
     assert len(marker_plan) == 4
     prepare(species[1])
+    guide = tmp_path / "rooting guide.nwk"
+    guide.write_text(f"({species[2]},({','.join(species[:2])}));")
+    prepare("auto", str(guide))
     assert {path: path.stat().st_mtime_ns for path in marker_plan} == marker_plan
 
 
