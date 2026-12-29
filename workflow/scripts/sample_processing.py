@@ -3,11 +3,12 @@ import copy
 from pathlib import Path
 
 from common import write_tsv
+from read_processing import EM_FIELDS, summary as read_summary
 
 
 FIELDS = ['sample_id', 'scientific_name', 'run_accession', 'mintx_version',
           'assembly_method', 'read_acquisition_method', 'fastp_applied', 'marker_lineage', 'completeness_percent',
-          'phenoradar_prep_version', 'orthodb_release', 'orthodb_clade']
+          'phenoradar_prep_version', 'orthodb_release', 'orthodb_clade', *EM_FIELDS]
 PRODUCT_KEYS = ('reference', 'busco', 'quant')
 
 
@@ -73,7 +74,6 @@ def completed_processing(product, source_config=None):
 
 
 def write_summary(path, data):
-    from read_processing import summary as read_summary
     rows = []
     for name, product in sorted(data['products'].items()):
         processing = product.get('processing') or {}

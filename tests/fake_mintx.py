@@ -23,6 +23,10 @@ elif args[0] == 'assemble':
         print(json.dumps({"args": args, "species": work.name}), file=handle)
     if os.getenv("FAKE_MINTX_FAIL_ASSEMBLY"):
         raise SystemExit(1)
+    warning = os.getenv("FAKE_MINTX_EM_LIMIT")
+    print(f"mintx quant: 4000 of 5000 fragments assigned, {12000 if warning else 82} EM iterations", file=sys.stderr)
+    if warning:
+        print("warning: EM reached its iteration limit before convergence", file=sys.stderr)
     Path(value('--representatives')).write_text('>tx1\nATG' + 'GTT' * 110 + 'TAA\n')
     Path(value('--representative-quant')).write_text("Name\tTPM\tRepresentativeTPM\ntx1\t1000000\t600000\n")
     Path(value('--report')).write_text("input_records\t10000\ninput_bases\t1000000\n")

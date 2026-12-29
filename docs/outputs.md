@@ -58,9 +58,14 @@ table. Reused products retain their generating versions.
 | `mintx_version`, `assembly_method` | Generating software |
 | `read_acquisition_method` | Local SRA, private file(s) or the requested public provider |
 | `fastp_applied` | `no` for the native workflow |
+| `em_iterations` | Maximum number of MinTx EM steps across groups of transcripts sharing reads |
+| `em_limit_warning` | 1 if MinTx reported a group reaching the limit before convergence, 0 otherwise |
 | `marker_lineage`, `completeness_percent` | Marker panel and MinTx complete percentage |
 | `phenoradar_prep_version` | Workflow version |
 | `orthodb_release`, `orthodb_clade` | Mapping reference |
+
+Both EM fields also appear in `qc/completeness.tsv`, including for screened
+samples. Blank values mean the generating run did not record the diagnostic.
 
 ## Result files
 

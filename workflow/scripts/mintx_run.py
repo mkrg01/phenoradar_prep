@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import warnings
 
@@ -18,6 +19,20 @@ from mintx_reads import resolve_reads
 from sample_processing import generating_conditions
 
 POLICY_VERSION = 1
+
+
+def quant_diagnostics(lines):
+    """Forward MinTx stderr and record the point fit, independently of bootstraps."""
+    result = {}
+    for line in lines:
+        sys.stderr.write(line)
+        match = re.fullmatch(r'mintx quant: \d+ of \d+ fragments assigned, (\d+) EM iterations', line.strip())
+        if match:
+            result['em_iterations'] = int(match[1])
+            result.setdefault('em_limit_warning', 0)
+        elif line.strip() == 'warning: EM reached its iteration limit before convergence':
+            result['em_limit_warning'] = 1
+    return result
 
 
 def runtime_directory(work):
@@ -161,8 +176,17 @@ def run(path, manifest, item, work, products, lock):
         code = str(cfg['translation']['table'])
         threads = str(os.getenv('SLURM_CPUS_PER_TASK') or os.getenv('NSLOTS') or 1)
         env = dict(os.environ, TMPDIR=str(scratch), OMP_NUM_THREADS='1', OPENBLAS_NUM_THREADS='1')
-        def execute(*args):
-            subprocess.run(list(map(str, args)), cwd=scratch, env=env, check=True, pass_fds=(lock.fileno(),))
+        def execute(*args, capture_quant=False):
+            command = list(map(str, args))
+            options = dict(cwd=scratch, env=env, pass_fds=(lock.fileno(),))
+            if not capture_quant:
+                subprocess.run(command, check=True, **options)
+                return
+            with subprocess.Popen(command, stderr=subprocess.PIPE, text=True, errors='replace', **options) as proc:
+                diagnostics = quant_diagnostics(proc.stderr)
+                if proc.wait():
+                    raise subprocess.CalledProcessError(proc.returncode, command)
+                return diagnostics
         dest = work / 'products'
         dest.mkdir(exist_ok=True)
         processing = generating_conditions(manifest)
@@ -174,13 +198,16 @@ def run(path, manifest, item, work, products, lock):
             row = dict(item['row'], **{key: value['path'] for key, value in raw.items()})
             inputs, method = resolve_reads(row, m, scratch)
             args = ['--max-reads', m['max_reads']] if m.get('max_reads') else []
-            execute(m['executable'], 'assemble', *inputs, *args, '-t', threads, '--genetic-code', code,
-                    '--representative-grouping', 'standard', '--representative-selection', 'standard',
-                    '--representatives', 'reps.fa', '--representative-quant', 'groups.tsv',
-                    '-o', 'transcripts.fa', '--report', 'report.tsv')
+            quant_qc = execute(
+                m['executable'], 'assemble', *inputs, *args, '-t', threads, '--genetic-code', code,
+                '--representative-grouping', 'standard', '--representative-selection', 'standard',
+                '--representatives', 'reps.fa', '--representative-quant', 'groups.tsv',
+                '-o', 'transcripts.fa', '--report', 'report.tsv', capture_quant=True)
             report = dict(line.split('\t', 1) for line in (scratch / 'report.tsv').read_text().splitlines())
-            processing['read_processing'] = {'assembly': {'method': method,
-                'records': int(report['input_records']), 'bases': int(report['input_bases'])}}
+            processing['read_processing'] = {
+                'assembly': {'method': method, 'records': int(report['input_records']),
+                             'bases': int(report['input_bases'])},
+                'quant': quant_qc}
             step = 'cds'
             stage('running', step)
             opts = ['--threads', 1, '--codon_table', code]

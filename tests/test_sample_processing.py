@@ -10,7 +10,7 @@ import yaml
 import dataset
 from build_products import complete, load_complete
 from common import read_tsv, text_open
-from mintx_run import convert
+from mintx_run import convert, quant_diagnostics
 from test_datasets import dataset_project, new_dataset, native_events
 from test_portable_build import execute
 
@@ -27,6 +27,16 @@ def test_representative_id_validation(tmp_path, error):
         convert(cds, quant, "New_plant_SRR1", tmp_path)
 
 
+def test_em_limit_requires_an_explicit_point_fit_warning(capsys):
+    from read_processing import em_summary
+    lines = ["mintx quant: 4 of 5 fragments assigned, 12000 EM iterations\n",
+             "warning: bootstrap EM reached its iteration limit before convergence in 1 of 20 replicates\n"]
+    assert quant_diagnostics(lines) == {"em_iterations": 12000, "em_limit_warning": 0}
+    assert capsys.readouterr().err == "".join(lines)
+    assert quant_diagnostics([]) == {}
+    assert em_summary({}) == {"em_iterations": "", "em_limit_warning": ""}
+
+
 def test_screen_before_mapping_and_reuse_when_cutoff_changes(dataset_project, monkeypatch):
     root = dataset_project
     config = root / "config/build.yaml"
@@ -35,12 +45,17 @@ def test_screen_before_mapping_and_reuse_when_cutoff_changes(dataset_project, mo
     config.write_text(yaml.safe_dump(cfg))
     build = new_dataset(root, ("Plant one", "Plant two"))
     dataset.submit(build, until="quant", dry_run=True)
+    monkeypatch.setenv("FAKE_MINTX_EM_LIMIT", "1")
     dataset.worker(build, 1)
+    monkeypatch.delenv("FAKE_MINTX_EM_LIMIT")
     monkeypatch.setenv("FAKE_MINTX_LOW_BUSCO", "1")
     dataset.worker(build, 2)
     inputs = dataset.materialize(build)
     assert [r["run"] for r in read_tsv(inputs / "metadata.tsv")] == ["SRR1"]
     assert [r["passed"] for r in read_tsv(build / "qc/completeness.tsv")] == ["1", "0"]
+    def em(path):
+        return [(r["em_iterations"], r["em_limit_warning"]) for r in read_tsv(path / "qc/completeness.tsv")]
+    assert em(build) == [("12000", "1"), ("82", "0")]
     assert not list((inputs / "cds").glob("*SRR2*"))
     data = dataset.load(build)
     for item in data["items"]:
@@ -55,6 +70,7 @@ def test_screen_before_mapping_and_reuse_when_cutoff_changes(dataset_project, mo
     second = dataset.prepare(root, "relaxed", config, "input/new.tsv")
     assert not dataset.submit(second, until="quant", dry_run=True)
     assert len(read_tsv(dataset.materialize(second) / "metadata.tsv")) == 2
+    assert em(second) == em(build)
     assert not native_events(second)
 
 
@@ -86,6 +102,7 @@ def test_screened_products_survive_portable_publication(dataset_project, fake_od
     execute(root, build, "database", env, mapping=True)
     complete(build)
     db = load_complete(build)
+    assert {r['em_iterations'] for r in read_tsv(build / 'database/sample_processing.tsv')} == {'82'}
     assert set(db["screened"]) == {"Gamma_plant_G1"}
     assert len(db["products"]) == 2
     from build_reports import progress, read_context, verify_progress

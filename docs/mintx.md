@@ -56,6 +56,10 @@ samples in an analysis.
    proceed to translation and mapping. Inspect `qc/completeness.tsv`.
    An all-fail build stops before mapping and keeps its sample checkpoints.
 
+`em_limit_warning=1` means at least one set of transcripts sharing reads did
+not converge within the MinTx EM limit. The warning is recorded for review
+and does not exclude the sample. See the [sample processing table](outputs.md#sample-processing-table).
+
 The database uses schema 6. Start from reads when switching from older builds.
 For a different cutoff, create a new build with `reuse_from` pointing at the
 MinTx database or its `build.json`. Reusable CDS, group TPM and marker calls
