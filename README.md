@@ -1,52 +1,58 @@
 # phenoradar_prep
 
-Build a reusable RNA-seq database and prepare orthogroup (OG) expression,
-protein alignments and phylogenetic groups for [PhenoRadar](https://github.com/mkrg01/phenoradar).
+phenoradar_prep converts RNA-seq reads from multiple species into orthogroup
+expression tables and amino-acid alignments for [PhenoRadar](https://github.com/mkrg01/phenoradar).
 
 [Install](docs/running.md) · [Quick start](docs/quickstart.md) · [Documentation](docs/index.md) · [Cite](docs/reference/citations.md)
 
-## How it works
+## Workflow
 
-A **build** saves MinTx assemblies, expression estimates, OrthoDB mappings
-and optional taxonomy checks. Each **analysis** selects samples from the
-database. You can review the tree before assigning traits.
+Start with a [sample table](docs/reference/inputs.md) listing species names,
+NCBI TaxIDs and RNA-seq run accessions. You can also supply local FASTQ or
+SRA files. Build the database once and reuse it for different sets of samples
+and traits.
 
 ```mermaid
 flowchart TD
-    A[RNA-seq runs] --> B[MinTx assembly and completeness QC]
+    A[RNA-seq reads and sample table] --> B[MinTx assembly, quantification<br/>and completeness QC]
     B --> C[OrthoDB mapping]
-    B -.-> D[Kew or OrthoDB screening]
+    B -.-> D[Optional Kew or OrthoDB screening]
     C --> E[(Reusable database)]
     D --> E
     E --> F[Sample selection]
     F --> G[Marker alignments and species tree]
     G --> H[Tree QC]
     H --> I[Retained samples]
-    F -. Skip tree .-> I
-    I --> J[OG expression and alignments]
-    I --> K[Functional annotation]
-    I --> L[Tree dating]
-    I --> M[Contrast pairs and blocks]
-    N[Optional traits] --> M
+    I --> J[Orthogroup expression<br/>and amino-acid alignments]
+    I --> K[KEGG functional<br/>annotation]
+    I --> L[Dated species tree]
+    I --> M[Contrast pairs and<br/>phylogenetic blocks]
+    N[Binary trait table] --> M
 ```
 
-## Quick start
+You can review the species tree before adding traits. With a binary trait,
+the workflow adds contrast pair and phylogenetic block IDs to the
+[sample metadata](docs/guide/phenoradar.md) for grouped validation in PhenoRadar.
 
-Use a Linux x86-64 cluster with Conda, Apptainer or Singularity, and Slurm
-or AGE. After [installation](docs/running.md), preview one public run
-from the repository root.
+## Estimate orthogroup expression from one RNA-seq run
+
+After [installation](docs/running.md), build a database from one *Croton tiglium*
+sample ([SRR6239848](examples/minimal/metadata.tsv)). Run these commands from
+the repository root.
 
 ```bash
-./run_build.sh plan --metadata examples/minimal/metadata.tsv
+./run_build.sh submit --metadata examples/minimal/metadata.tsv --name demo
+./run_build.sh status --build results/demo
 ```
 
-Check `reports/plan/plan.tsv`. The preview submits no jobs. Follow the
-[one-run example](docs/quickstart.md) to build the database and export OG
-expression without a trait file.
+Once the build finishes, export expression in transcripts per million (TPM).
+The [minimal configuration](examples/minimal/analysis.yaml) requires no trait
+data or species tree.
 
-## Next steps
+```bash
+./run_analysis.sh submit --build results/demo --config examples/minimal/analysis.yaml --name expression
+./run_analysis.sh status --analysis results/demo/downstream/expression
+```
 
-- [Use your own reads](docs/guide/building.md) or [select a curated dataset](datasets/README.md).
-- [Infer a tree and add traits](docs/guide/analysis.md) or [reuse a database](docs/guide/reuse.md).
-- [Review sample exclusions](docs/guide/taxonomy_qc.md) and [open results in PhenoRadar](docs/guide/phenoradar.md).
-- [Report methods and versions](docs/methods/index.md) or [check release compatibility](CHANGELOG.md).
+The table at `results/demo/downstream/expression/orthogroups/expression/tpm.tsv.zst`
+contains the sample ID, orthogroup ID and TPM for each observed orthogroup.
