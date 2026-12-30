@@ -15,8 +15,9 @@ Set `execution` in the build or analysis config.
 | `per_job_resources.<job>` | Per-job `cpus`, `mem_gb`, and `time` |
 
 A `null` limit adds no cap. Limits apply to requested resources per run.
-The default analysis budget is 64 CPUs and 256 GB. Builds request 1 CPU
-and 16 GB per sample and 4 CPUs and 64 GB for the controller.
+The default analysis budget is 64 CPUs and 256 GB. Each MinTx sample job
+requests 1 CPU and 16 GB for up to 24 hours. The build controller requests
+4 CPUs and 64 GB.
 
 ```yaml
 execution:
@@ -25,7 +26,7 @@ execution:
     cpus: null
     mem_gb: 512
   per_job_resources:
-    sample: {cpus: 8, mem_gb: 128, time: "16-00:00:00"}
+    sample: {cpus: 8, mem_gb: 128, time: "1-00:00:00"}
     odb_map: {cpus: 16, mem_gb: 128, time: "2-00:00:00"}
 ```
 

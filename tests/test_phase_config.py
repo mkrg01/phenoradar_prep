@@ -170,7 +170,7 @@ def test_new_override_updates_both_legacy_caps_without_mutation(public_slurm, tm
                                              'per_job_resources': {'sample': {'cpus': 8}}}}))
     updated = execution_settings(legacy, retry)
     assert updated['concurrency'] == updated['jobs'] == 5
-    assert updated['stages']['sample'] == {'cpus': 8, 'mem_gb': 16, 'time': '16-00:00:00'}
+    assert updated['stages']['sample'] == {'cpus': 8, 'mem_gb': 16, 'time': '1-00:00:00'}
     assert legacy == original
     assert execution_settings(legacy)['concurrency'] == 3
     assert execution_settings(legacy)['jobs'] == 7

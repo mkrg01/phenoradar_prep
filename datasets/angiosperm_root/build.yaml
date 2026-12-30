@@ -43,7 +43,7 @@ execution:
     sample:  # One MinTx job per sample
       cpus: 1
       mem_gb: 16
-      time: "16-00:00:00"
+      time: "1-00:00:00"
     taxonomy_screen:
       cpus: 4
       mem_gb: 16

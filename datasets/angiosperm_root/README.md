@@ -14,7 +14,7 @@ memory when validating the written file.
 
 ```bash
 qsub -cwd -V -S /bin/bash -N angiosperm_root_metadata \
-  -pe def_slot 4 -l s_vmem=64000M,h_rt=172800 <<'JOB'
+  -pe def_slot 4 -l s_vmem=64000M,h_rt=86400 <<'JOB'
 set -eo pipefail
 source /etc/profile.d/modules.sh
 module use /usr/local/package/modulefiles/

@@ -47,9 +47,12 @@ identities when a taxonomy snapshot is supplied. Review the changes in
 | Apply changed curation rules to saved raw metadata | `./run_metadata.sh curate --work work/ATTEMPT --metadata RAW.tsv`, then `update --metadata` with its output |
 
 For Slurm, submit metadata jobs with `sbatch run_metadata.sh update` (4 CPUs,
-128 GB, three days by default). For AGE, use
-`qsub -cwd -V -pe def_slot 4 -l s_vmem=32000M,h_rt=259200 run_metadata.sh update`,
+128 GB, 24 hours by default). For AGE, use
+`qsub -cwd -V -pe def_slot 4 -l s_vmem=32000M,h_rt=86400 run_metadata.sh update`,
 adjusting resource names for the site.
+
+Allow enough memory for the full SRA query before filtering by tissue.
+For large searches, see the [higher-memory AGE example](angiosperm_root/README.md#updating-metadata).
 
 `update` publishes representative metadata and prints a timestamped work path
 under `work/datasets/<name>/`. Add `--dry-run` to prepare a candidate for review,
