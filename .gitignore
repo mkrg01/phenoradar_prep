@@ -13,6 +13,7 @@
 /datasets/**
 !/datasets/*/
 !/datasets/README.md
+!/datasets/AMALGKIT-LICENSE.txt
 !/datasets/environment.yaml
 !/datasets/*/README.md
 !/datasets/*/build.yaml

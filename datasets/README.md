@@ -9,6 +9,9 @@ commands.
 | [angiosperm_leaf](angiosperm_leaf/README.md) | One leaf RNA-seq run per submitted NCBI TaxID |
 | [angiosperm_root](angiosperm_root/README.md) | One root RNA-seq run per submitted NCBI TaxID |
 
+Both presets adapt AMALGKIT's `plantae` selection rules
+([MIT license](AMALGKIT-LICENSE.txt)).
+
 Complete [installation](../docs/running.md)
 and run commands from the repository root. `run_metadata.sh` defaults to
 `datasets/angiosperm_leaf/build.yaml`; use `--config datasets/<name>/build.yaml`
