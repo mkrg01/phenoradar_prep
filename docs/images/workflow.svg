@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="270" viewBox="0 0 900 270"
+     role="img" aria-labelledby="title desc">
+  <title id="title">From RNA-seq reads to PhenoRadar inputs</title>
+  <desc id="desc">Build a reusable database, select samples using saved quality checks and a species tree,
+    then export metadata, orthogroup expression and amino-acid alignments for the retained samples.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; text-anchor: middle }
+    .paper { fill: #f6f9fb }
+    .heading { font-weight: 700; font-size: 22px; fill: #152e41 }
+    .detail { font-size: 17px; fill: #3b5266 }
+    .flow { fill: none; stroke: #7890a1; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
+    .ink { stroke: #215171; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round }
+    .tree { fill: none; stroke: #215171; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round }
+    .removed { fill: none; stroke: #cc632d; stroke-width: 3; stroke-linecap: round }
+    .tip { fill: #0b9489 }
+    .code { font: bold 13px "SFMono-Regular", Consolas, "Liberation Mono", monospace; fill: #15374d }
+    .gaps { stroke: #f6f9fb; stroke-width: 3 }
+    .narrow { display: none }
+    @media (max-width: 620px) {
+      .wide { display: none }
+      .narrow { display: inline; font-size: 36px }
+    }
+    @media (prefers-color-scheme: dark) {
+      .gaps { stroke: #151e28 }
+      .paper { fill: #151e28 }
+      .heading { fill: #f0f6fc }
+      .detail { fill: #c0cfda }
+      .tree { stroke: #9dc6de }
+      .removed { stroke: #ffab76 }
+      .tip { fill: #45cebc }
+      .flow { stroke: #92aabd }
+    }
+  </style>
+  <rect class="paper" width="900" height="270" rx="14"/>
+
+  <path class="flow" d="M278 70h71m-8-8 8 8-8 8 M551 70h71m-8-8 8 8-8 8"/>
+
+  <!-- RNA-seq reads -->
+  <g transform="translate(49 35)" stroke-width="7" stroke-linecap="round">
+    <path stroke="#3282ac" d="M4 0h32 M49 0h16 M17 28h24 M56 28h29 M1 56h20 M34 56h27"/>
+    <path stroke="#18a99a" d="M24 14h27 M65 14h14 M8 42h39 M60 42h17 M25 70h27 M68 70h18"/>
+  </g>
+
+  <!-- Database -->
+  <g transform="translate(178 29)" class="ink">
+    <path fill="#58c5b5" d="M0 13v54a37 13 0 0 0 74 0V13Z"/>
+    <path fill="#93d8d9" d="M0 13v35a37 13 0 0 0 74 0V13Z"/>
+    <path fill="#b9e1f1" d="M0 13v16a37 13 0 0 0 74 0V13Z"/>
+    <ellipse cx="37" cy="13" rx="37" ry="13" fill="#e1f1fa"/>
+    <path fill="none" d="M11 32v1 M11 51v1 M11 70v1"/>
+  </g>
+
+  <!-- Species tree with one sample excluded by tree QC -->
+  <g transform="translate(384 26) scale(1 1.1)">
+    <path class="tree" d="M0 44H24 M24 20V68 M24 20H58 M58 8V32 M58 8H91 M91 0V16 M91 0H130 M91 16H130
+                          M24 68H61 M61 56V80 M61 56H98 M98 48V64 M98 48H130 M98 64H130 M61 80H130"/>
+    <g class="tip">
+      <circle cx="130" cy="0" r="5.5"/><circle cx="130" cy="16" r="5.5"/>
+      <circle cx="130" cy="48" r="5.5"/><circle cx="130" cy="64" r="5.5"/><circle cx="130" cy="80" r="5.5"/>
+    </g>
+    <path class="removed" stroke-dasharray="5 6" d="M58 32H119"/>
+    <path class="removed" d="M125 27l10 10m-10 0l10-10"/>
+  </g>
+
+  <!-- Expression matrix and corresponding aligned protein sequences -->
+  <g transform="translate(651 26)">
+    <g stroke-width="15">
+      <path stroke="#d1e7f2" d="M0 7.5h15 M36 25.5h15 M18 43.5h15 M54 61.5h15 M18 79.5h15"/>
+      <path stroke="#469bb4" d="M18 7.5h15 M0 25.5h15 M54 43.5h15 M18 61.5h15 M36 79.5h15"/>
+      <path stroke="#226590" d="M36 7.5h15 M54 25.5h15 M0 43.5h15 M36 61.5h15 M54 79.5h15"/>
+      <path stroke="#89cec6" d="M54 7.5h15 M18 25.5h15 M36 43.5h15 M0 61.5h15 M0 79.5h15"/>
+    </g>
+    <g transform="translate(86 0)">
+      <path fill="#bce6da" d="M0 0h20v87H0z M46 0h20v87H46z M92 0h20v51H92z"/>
+      <path fill="#c0dff3" d="M23 0h20v87H23z M69 18h20v51H69z"/>
+      <path fill="#fbd5aa" d="M23 36h20v33H23z M92 54h20v33H92z M46 18h20v15H46z"/>
+      <path fill="#e0e7ee" d="M69 0h20v15H69z M69 72h20v15H69z"/>
+      <g class="gaps">
+        <path d="M0 16.5h112M0 34.5h112M0 52.5h112M0 70.5h112"/>
+      </g>
+      <g class="code">
+        <text x="10 33 56 79 102" y="12">MKV-L</text>
+        <text x="10 33 56 79 102" y="30">MKIAL</text>
+        <text x="10 33 56 79 102" y="48">MRVAL</text>
+        <text x="10 33 56 79 102" y="66">MRVAF</text>
+        <text x="10 33 56 79 102" y="84">MKV-F</text>
+      </g>
+    </g>
+  </g>
+
+  <g class="wide">
+    <g class="heading">
+      <text x="150" y="154">Reusable database</text>
+      <text x="450" y="154">Sample selection</text>
+      <text x="750" y="154">PhenoRadar inputs</text>
+    </g>
+    <g class="detail">
+      <text x="150" y="187">MinTx assembly, TPM and QC</text>
+      <text x="150" y="213">OrthoDB mapping</text>
+      <text x="150" y="239">Optional taxonomy screening</text>
+
+      <text x="450" y="187">Apply sample filters</text>
+      <text x="450" y="213">Infer the species tree</text>
+      <text x="450" y="239">Prune taxonomic outliers</text>
+
+      <text x="750" y="187">Sample metadata</text>
+      <text x="750" y="213">Orthogroup expression</text>
+      <text x="750" y="239">Amino-acid alignments</text>
+    </g>
+  </g>
+  <g class="heading narrow">
+    <text x="150" y="176">Reusable<tspan x="150" dy="43">database</tspan></text>
+    <text x="450" y="176">Sample<tspan x="450" dy="43">selection</tspan></text>
+    <text x="750" y="176">PhenoRadar<tspan x="750" dy="43">inputs</tspan></text>
+  </g>
+</svg>
