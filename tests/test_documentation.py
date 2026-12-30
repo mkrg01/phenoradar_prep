@@ -7,7 +7,8 @@ import subprocess
 import pytest
 
 import analysis
-from common import read_tsv
+from common import read_tsv, write_tsv
+from normalize_traits import normalize
 from phase_config import read_yaml
 from sample_processing import FIELDS
 
@@ -79,11 +80,7 @@ def test_quickstart_build_uses_selected_leaf_runs(tmp_path):
     assert sorted(r["run"] for r in rows) == ["RUN2", "RUN4"]
 
 
-@pytest.mark.parametrize("example", ["minimal", "phylogeny", "trait_analysis"])
-def test_example_analysis_settings(monkeypatch, example):
-    examples = ROOT / "examples"
-    source = "phylogeny" if example == "trait_analysis" else example
-    samples = read_tsv(examples / source / "metadata.tsv")
+def mock_completed_build(monkeypatch, samples):
     build = read_yaml(ROOT / "config/build.yaml")
     counts = {"busco_cds_single": 1, "busco_cds_duplicated": 0, "busco_cds_total": 1}
     products = {r["scientific_name"].replace(" ", "_") + "_" + r["run"]:
@@ -93,6 +90,45 @@ def test_example_analysis_settings(monkeypatch, example):
     monkeypatch.setattr(analysis, "load_complete", lambda path: {
         "products": products, "translation": build["translation"], "lineage": build["busco"]["lineage"],
         "odb": {"node": build["odb"]["ncbi_tax_id"], "version": build["odb"]["version"]}})
+
+
+def test_quickstart_tree_and_traits(tmp_path, monkeypatch):
+    example = ROOT / "examples/cleome"
+    for path in ("config/analysis.yaml", "workflow/pipeline_defaults.yaml"):
+        (tmp_path / path).parent.mkdir(parents=True)
+        shutil.copy(ROOT / path, tmp_path / path)
+    labels = read_tsv(example / "traits.tsv")
+    samples = [{"scientific_name": row["species"], "run": f"RUN{i}",
+                "species_id": row["species"].replace(" ", "_")} for i, row in enumerate(labels)]
+    mock_completed_build(monkeypatch, samples)
+    cfg, tree, *_ = analysis.settings(tmp_path, example / "tree.yaml", "results/cleome")
+    analysis.validate_analysis(tree, ["taxonomy_check"])
+    assert cfg["inputs"]["species_trait"] is None
+    assert not tree["phylogeny"]["contrast_pairs"]["enabled"]
+    assert tree["phylogeny"]["outgroup"] == "Croton_tiglium"
+    assert tree["phylogeny"]["outgroup"] in {r["species_id"] for r in samples}
+
+    traits = tmp_path / "work/cleome/traits.tsv"
+    traits.parent.mkdir(parents=True)
+    shutil.copy(example / "traits.tsv", traits)
+    cfg, final, *_ = analysis.settings(tmp_path, example / "analysis.yaml", "results/cleome")
+    analysis.validate_analysis(final, ["all"])
+    for key in ("trees", "outgroup", "taxonomy_check"):
+        assert final["phylogeny"][key] == tree["phylogeny"][key]
+    assert final["phylogeny"]["contrast_pairs"]["enabled"] and final["alignment"]["enabled"]
+    write_tsv(tmp_path / "samples.tsv", list(samples[0]), samples)
+    normalize(tmp_path / "samples.tsv", tmp_path / "states.tsv", tmp_path / "report.json",
+              traits=tmp_path / cfg["inputs"]["species_trait"], trait=cfg["trait"])
+    states = read_tsv(tmp_path / "states.tsv")
+    assert {r[cfg["trait"]] for r in states} == {"0", "1", ""}
+
+
+@pytest.mark.parametrize("example", ["minimal", "phylogeny", "trait_analysis"])
+def test_example_analysis_settings(monkeypatch, example):
+    examples = ROOT / "examples"
+    source = "phylogeny" if example == "trait_analysis" else example
+    samples = read_tsv(examples / source / "metadata.tsv")
+    mock_completed_build(monkeypatch, samples)
     cfg, resolved, *_, report = analysis.settings(ROOT, examples / example / "analysis.yaml", "results/demo")
     assert all(row["selected"] for row in report)
     phylogeny = resolved["phylogeny"]

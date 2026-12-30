@@ -1,0 +1,18 @@
+# Match trait to a column in the tab-separated input table.
+inputs:
+  species_trait: work/cleome/traits.tsv
+trait: demo_state
+alignment:
+  enabled: true
+kegg:
+  enabled: false
+phylogeny:
+  trees: [all]
+  outgroup: Croton_tiglium
+  dating:
+    enabled: false
+  contrast_pairs:
+    enabled: true
+  taxonomy_check:
+    enabled: true
+    exclude_ranks: [family]

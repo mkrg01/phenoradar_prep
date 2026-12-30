@@ -13,7 +13,8 @@ or set `taxonomy_screen.enabled: false` to ignore the votes.
 ## Build six plant samples
 
 After [installation](../running.md), preview [six public runs](../../examples/phylogeny/metadata.tsv).
-This example includes an outgroup and can run independently of the [quick start](../quickstart.md).
+This example uses a fixed sample table. The [quick start](../quickstart.md)
+shows how to select runs with AMALGKIT and prepare traits after QC.
 
 ```bash
 ./run_build.sh plan --metadata examples/phylogeny/metadata.tsv

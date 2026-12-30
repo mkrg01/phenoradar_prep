@@ -3,7 +3,7 @@ name: cleome
 metadata: work/cleome/metadata.tsv
 excluded_accessions: config/excluded_accessions.tsv
 metadata_selection:
-  search_string: 'PRJNA542714 AND Cleome[Organism]'
+  search_string: '(PRJNA542714 AND Cleome[Organism]) OR SRR6239848'
   sample_group: leaf
   rule_set: plantae
   rules: datasets/angiosperm_leaf/select_rules.tsv

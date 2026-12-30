@@ -1,0 +1,17 @@
+# Review all retained samples before assigning a trait.
+inputs:
+  species_trait: null
+alignment:
+  enabled: false
+kegg:
+  enabled: false
+phylogeny:
+  trees: [all]
+  outgroup: Croton_tiglium
+  dating:
+    enabled: false
+  contrast_pairs:
+    enabled: false
+  taxonomy_check:
+    enabled: true
+    exclude_ranks: [family]
