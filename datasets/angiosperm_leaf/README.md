@@ -7,8 +7,8 @@ See the [shared selection policy](../README.md#selection-policy).
 
 Uses the AMALGKIT `plantae` [curation rules](select_rules.tsv), restricted to
 `leaf` before exclusion and control filtering.
-Historical exclusions are supplied; accepted runs are registered from reviewed
-builds.
+The [exclusion list](excluded_accessions.tsv) starts empty. Record accepted
+and excluded runs after reviewing each build.
 
 ## Setup
 
