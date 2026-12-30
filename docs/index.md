@@ -4,7 +4,7 @@
 
 ## User guide
 
-| I want to… | Start here |
+| Task | Guides |
 | --- | --- |
 | Prepare samples | [Metadata](guide/building.md) · [Read sources](mintx.md) · [Curated datasets](../datasets/README.md) |
 | Use an existing database | [Copy, update or remap](guide/reuse.md) |
