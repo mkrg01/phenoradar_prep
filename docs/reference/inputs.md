@@ -17,7 +17,10 @@ runs of the same species independently. Set unused optional paths to `null`.
 | `inputs.fossil_calibration_map` | `fossil_id`, `left_species` and `right_species` for [dating](../methods/dating.md#review-fossil-placements) |
 
 Use `experiment` for [direct DRA access](../mintx.md#read-sources).
-For private reads supply the additional fields below.
+For private reads, fill in the fields below or run
+[`amalgkit integrate`](https://github.com/kfuku52/amalgkit/wiki/amalgkit-integrate)
+to generate them. Check `scientific_name` and `taxid` for each private run
+before passing the table to `run_build.sh` with `--metadata`.
 
 | Column | Value |
 | --- | --- |

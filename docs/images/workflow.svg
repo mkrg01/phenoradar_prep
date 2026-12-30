@@ -1,116 +1,208 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="270" viewBox="0 0 900 270"
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="294" viewBox="0 0 900 294"
      role="img" aria-labelledby="title desc">
   <title id="title">From RNA-seq reads to PhenoRadar inputs</title>
-  <desc id="desc">Build a reusable database, select samples using saved quality checks and a species tree,
-    then export metadata, orthogroup expression and amino-acid alignments for the retained samples.</desc>
+  <desc id="desc">The five example tree tips line up with trait values, contrast pair and
+    phylogenetic block IDs, orthogroup expression and aligned amino-acid sequences.
+    The first tip belongs to block 1 but has no contrast pair.</desc>
   <style>
-    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; text-anchor: middle }
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+           text-anchor: middle; letter-spacing: -.15px }
+    path { stroke-linecap: round; stroke-linejoin: round }
     .paper { fill: #f6f9fb }
-    .heading { font-weight: 700; font-size: 22px; fill: #152e41 }
-    .detail { font-size: 17px; fill: #3b5266 }
-    .flow { fill: none; stroke: #7890a1; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round }
-    .ink { stroke: #215171; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round }
-    .tree { fill: none; stroke: #215171; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round }
-    .removed { fill: none; stroke: #cc632d; stroke-width: 3; stroke-linecap: round }
-    .tip { fill: #0b9489 }
-    .code { font: bold 13px "SFMono-Regular", Consolas, "Liberation Mono", monospace; fill: #15374d }
-    .gaps { stroke: #f6f9fb; stroke-width: 3 }
-    .narrow { display: none }
-    @media (max-width: 620px) {
-      .wide { display: none }
-      .narrow { display: inline; font-size: 36px }
-    }
+    .panel { fill: #e8f2f7 }
+    .heading { fill: #122f45; font-size: 17px; font-weight: 630 }
+    .detail { fill: #415e73; font-size: 17px; font-weight: 510 }
+    .wire { stroke: #6d8da0; stroke-width: 2.25; fill: none }
+    .rule { stroke: #a9c8d6; stroke-width: 1.45 }
+    .branch { stroke: #224f6b; stroke-width: 2.8; fill: none }
+    .block1 { fill: #e0f3ee }
+    .block2 { fill: #e4eefb }
+    .accent { fill: #096764 }
+    .hint { fill: #2b668b }
+    .muted { fill: #415e73 }
+    .zero { fill: white; stroke: #215171; stroke-width: 2 }
+    .one { fill: #215171 }
+    .digit { fill: #15374d }
+    .white { fill: white }
+    .heat0 { fill: #d3e8ee }
+    .heat1 { fill: #88cfc4 }
+    .heat2 { fill: #55adbe }
+    .heat3 { fill: #3183a7 }
+    .heat4 { fill: #205881 }
+    .aa0 { fill: #bce6da }
+    .aa1 { fill: #c0dff3 }
+    .aa2 { fill: #fbd5aa }
+    .aa3 { fill: #e0e7ee }
+    .alignment text { font: bold 18.3px "SFMono-Regular", Consolas, monospace; fill: #15374d }
     @media (prefers-color-scheme: dark) {
-      .gaps { stroke: #151e28 }
       .paper { fill: #151e28 }
+      .panel { fill: #203345 }
       .heading { fill: #f0f6fc }
-      .detail { fill: #c0cfda }
-      .tree { stroke: #9dc6de }
-      .removed { stroke: #ffab76 }
-      .tip { fill: #45cebc }
-      .flow { stroke: #92aabd }
+      .detail, .muted { fill: #c0cfda }
+      .wire { stroke: #92aabd }
+      .rule { stroke: #4d6c7e }
+      .branch { stroke: #b6d7ea }
+      .block1 { fill: #194341 }
+      .block2 { fill: #233e59 }
+      .accent { fill: #86e4d3 }
+      .hint { fill: #aad7fe }
+      .one { stroke: #d8e9f1; stroke-width: 1.5 }
+      .zero { stroke: #d8e9f1 }
+      .heat4 { fill: #2d6394 }
     }
   </style>
-  <rect class="paper" width="900" height="270" rx="14"/>
+  <rect class="paper" width="900" height="294" rx="15"/>
 
-  <path class="flow" d="M278 70h71m-8-8 8 8-8 8 M551 70h71m-8-8 8 8-8 8"/>
-
-  <!-- RNA-seq reads -->
-  <g transform="translate(49 35)" stroke-width="7" stroke-linecap="round">
+  <!-- Database build -->
+  <rect class="panel" x="12" y="12" width="212" height="270" rx="12"/>
+  <g class="heading">
+    <text x="118" y="46" font-size="20" font-weight="700">Reusable database</text>
+    <text x="577" y="47" font-size="24" font-weight="700">PhenoRadar inputs</text>
+  </g>
+  <path class="wire" d="M246 39H439m-7-7 7 7-7 7 M111 131H133m-7-7 7 7-7 7"/>
+  <path class="rule" d="M712 39H872"/>
+  <g transform="translate(41 108) scale(.66)" stroke-width="7">
     <path stroke="#3282ac" d="M4 0h32 M49 0h16 M17 28h24 M56 28h29 M1 56h20 M34 56h27"/>
     <path stroke="#18a99a" d="M24 14h27 M65 14h14 M8 42h39 M60 42h17 M25 70h27 M68 70h18"/>
   </g>
-
-  <!-- Database -->
-  <g transform="translate(178 29)" class="ink">
+  <g transform="translate(151 106) scale(.65)" stroke="#215171" stroke-width="3">
     <path fill="#58c5b5" d="M0 13v54a37 13 0 0 0 74 0V13Z"/>
     <path fill="#93d8d9" d="M0 13v35a37 13 0 0 0 74 0V13Z"/>
     <path fill="#b9e1f1" d="M0 13v16a37 13 0 0 0 74 0V13Z"/>
     <ellipse cx="37" cy="13" rx="37" ry="13" fill="#e1f1fa"/>
     <path fill="none" d="M11 32v1 M11 51v1 M11 70v1"/>
   </g>
-
-  <!-- Species tree with one sample excluded by tree QC -->
-  <g transform="translate(384 26) scale(1 1.1)">
-    <path class="tree" d="M0 44H24 M24 20V68 M24 20H58 M58 8V32 M58 8H91 M91 0V16 M91 0H130 M91 16H130
-                          M24 68H61 M61 56V80 M61 56H98 M98 48V64 M98 48H130 M98 64H130 M61 80H130"/>
-    <g class="tip">
-      <circle cx="130" cy="0" r="5.5"/><circle cx="130" cy="16" r="5.5"/>
-      <circle cx="130" cy="48" r="5.5"/><circle cx="130" cy="64" r="5.5"/><circle cx="130" cy="80" r="5.5"/>
-    </g>
-    <path class="removed" stroke-dasharray="5 6" d="M58 32H119"/>
-    <path class="removed" d="M125 27l10 10m-10 0l10-10"/>
+  <g class="detail">
+    <text x="118" y="87" font-size="18">RNA-seq reads</text>
+    <text x="118" y="195">MinTx assembly</text>
+    <text x="118" y="217">and quantification</text>
+    <text x="118" y="252">OrthoDB mapping</text>
   </g>
 
-  <!-- Expression matrix and corresponding aligned protein sequences -->
-  <g transform="translate(651 26)">
-    <g stroke-width="15">
-      <path stroke="#d1e7f2" d="M0 7.5h15 M36 25.5h15 M18 43.5h15 M54 61.5h15 M18 79.5h15"/>
-      <path stroke="#469bb4" d="M18 7.5h15 M0 25.5h15 M54 43.5h15 M18 61.5h15 M36 79.5h15"/>
-      <path stroke="#226590" d="M36 7.5h15 M54 25.5h15 M0 43.5h15 M36 61.5h15 M54 79.5h15"/>
-      <path stroke="#89cec6" d="M54 7.5h15 M18 25.5h15 M36 43.5h15 M0 61.5h15 M0 79.5h15"/>
+  <!-- PhenoRadar inputs share the same sample order. -->
+  <g class="heading">
+    <text x="317" y="84">Species<tspan x="317" y="105">tree</tspan></text>
+    <text x="385" y="95">Trait</text>
+    <text x="447" y="95">Pair ID</text>
+    <text x="518" y="95">Block ID</text>
+    <text x="633" y="84">Orthogroup<tspan x="633" y="105">expression</tspan></text>
+    <text x="801" y="84">Amino-acid<tspan x="801" y="105">alignment</tspan></text>
+  </g>
+
+  <!-- Block 1 contains a tip outside the contrast pair. -->
+  <rect class="block1" x="302" y="117" width="251" height="88" rx="9"/>
+  <rect class="block2" x="302" y="207" width="251" height="58" rx="9"/>
+  <path class="branch" d="M266 194.75H286 M286 153.5V236 M286 153.5H314 M314 131V176
+                          M314 131H374 M314 176H346 M346 161V191 M346 161H374 M346 191H374
+                          M286 236H346 M346 221V251 M346 221H374 M346 251H374"/>
+  <g>
+    <circle cx="385" cy="131" r="10.5" class="zero"/>
+    <text class="digit" x="385" y="136" font-size="15" font-weight="700">0</text>
+    <text class="muted" x="447" y="137" font-size="17" font-weight="600">–</text>
+    <text class="accent" x="518" y="137" font-size="17" font-weight="700">1</text>
+    <circle cx="385" cy="161" r="10.5" class="zero"/>
+    <text class="digit" x="385" y="166" font-size="15" font-weight="700">0</text>
+    <text class="accent" x="447" y="167" font-size="17" font-weight="600">1</text>
+    <text class="accent" x="518" y="167" font-size="17" font-weight="700">1</text>
+    <circle cx="385" cy="191" r="10.5" class="one"/>
+    <text class="white" x="385" y="196" font-size="15" font-weight="700">1</text>
+    <text class="accent" x="447" y="197" font-size="17" font-weight="600">1</text>
+    <text class="accent" x="518" y="197" font-size="17" font-weight="700">1</text>
+    <circle cx="385" cy="221" r="10.5" class="one"/>
+    <text class="white" x="385" y="226" font-size="15" font-weight="700">1</text>
+    <text class="hint" x="447" y="227" font-size="17" font-weight="600">2</text>
+    <text class="hint" x="518" y="227" font-size="17" font-weight="700">2</text>
+    <circle cx="385" cy="251" r="10.5" class="zero"/>
+    <text class="digit" x="385" y="256" font-size="15" font-weight="700">0</text>
+    <text class="hint" x="447" y="257" font-size="17" font-weight="600">2</text>
+    <text class="hint" x="518" y="257" font-size="17" font-weight="700">2</text>
+  </g>
+
+  <!-- Orthogroup expression -->
+  <g transform="translate(567 117.5)">
+    <g transform="translate(0 0)">
+      <rect class="heat1" x="0" width="24" height="27" rx="2.8"/>
+      <rect class="heat3" x="27" width="24" height="27" rx="2.8"/>
+      <rect class="heat4" x="54" width="24" height="27" rx="2.8"/>
+      <rect class="heat2" x="81" width="24" height="27" rx="2.8"/>
+      <rect class="heat0" x="108" width="24" height="27" rx="2.8"/>
     </g>
-    <g transform="translate(86 0)">
-      <path fill="#bce6da" d="M0 0h20v87H0z M46 0h20v87H46z M92 0h20v51H92z"/>
-      <path fill="#c0dff3" d="M23 0h20v87H23z M69 18h20v51H69z"/>
-      <path fill="#fbd5aa" d="M23 36h20v33H23z M92 54h20v33H92z M46 18h20v15H46z"/>
-      <path fill="#e0e7ee" d="M69 0h20v15H69z M69 72h20v15H69z"/>
-      <g class="gaps">
-        <path d="M0 16.5h112M0 34.5h112M0 52.5h112M0 70.5h112"/>
-      </g>
-      <g class="code">
-        <text x="10 33 56 79 102" y="12">MKV-L</text>
-        <text x="10 33 56 79 102" y="30">MKIAL</text>
-        <text x="10 33 56 79 102" y="48">MRVAL</text>
-        <text x="10 33 56 79 102" y="66">MRVAF</text>
-        <text x="10 33 56 79 102" y="84">MKV-F</text>
-      </g>
+    <g transform="translate(0 30)">
+      <rect class="heat2" x="0" width="24" height="27" rx="2.8"/>
+      <rect class="heat1" x="27" width="24" height="27" rx="2.8"/>
+      <rect class="heat0" x="54" width="24" height="27" rx="2.8"/>
+      <rect class="heat3" x="81" width="24" height="27" rx="2.8"/>
+      <rect class="heat4" x="108" width="24" height="27" rx="2.8"/>
+    </g>
+    <g transform="translate(0 60)">
+      <rect class="heat4" x="0" width="24" height="27" rx="2.8"/>
+      <rect class="heat0" x="27" width="24" height="27" rx="2.8"/>
+      <rect class="heat3" x="54" width="24" height="27" rx="2.8"/>
+      <rect class="heat2" x="81" width="24" height="27" rx="2.8"/>
+      <rect class="heat1" x="108" width="24" height="27" rx="2.8"/>
+    </g>
+    <g transform="translate(0 90)">
+      <rect class="heat3" x="0" width="24" height="27" rx="2.8"/>
+      <rect class="heat4" x="27" width="24" height="27" rx="2.8"/>
+      <rect class="heat2" x="54" width="24" height="27" rx="2.8"/>
+      <rect class="heat1" x="81" width="24" height="27" rx="2.8"/>
+      <rect class="heat2" x="108" width="24" height="27" rx="2.8"/>
+    </g>
+    <g transform="translate(0 120)">
+      <rect class="heat0" x="0" width="24" height="27" rx="2.8"/>
+      <rect class="heat1" x="27" width="24" height="27" rx="2.8"/>
+      <rect class="heat3" x="54" width="24" height="27" rx="2.8"/>
+      <rect class="heat4" x="81" width="24" height="27" rx="2.8"/>
+      <rect class="heat2" x="108" width="24" height="27" rx="2.8"/>
     </g>
   </g>
 
-  <g class="wide">
-    <g class="heading">
-      <text x="150" y="154">Reusable database</text>
-      <text x="450" y="154">Sample selection</text>
-      <text x="750" y="154">PhenoRadar inputs</text>
+  <!-- Example amino-acid alignment -->
+  <g class="alignment" transform="translate(723 117.5)">
+    <g transform="translate(0 0)">
+      <rect class="aa0" x="0" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa1" x="26.3" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa0" x="52.6" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa3" x="78.9" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa0" x="105.2" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa1" x="131.5" width="23.3" height="27" rx="2.8"/>
+      <text x="11.65 37.95 64.25 90.55 116.85 143.15" y="19.71">MKV-LI</text>
     </g>
-    <g class="detail">
-      <text x="150" y="187">MinTx assembly, TPM and QC</text>
-      <text x="150" y="213">OrthoDB mapping</text>
-      <text x="150" y="239">Optional taxonomy screening</text>
-
-      <text x="450" y="187">Apply sample filters</text>
-      <text x="450" y="213">Infer the species tree</text>
-      <text x="450" y="239">Prune taxonomic outliers</text>
-
-      <text x="750" y="187">Sample metadata</text>
-      <text x="750" y="213">Orthogroup expression</text>
-      <text x="750" y="239">Amino-acid alignments</text>
+    <g transform="translate(0 30)">
+      <rect class="aa0" x="0" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa1" x="26.3" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa2" x="52.6" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa1" x="78.9" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa0" x="105.2" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa1" x="131.5" width="23.3" height="27" rx="2.8"/>
+      <text x="11.65 37.95 64.25 90.55 116.85 143.15" y="19.71">MKIALV</text>
     </g>
-  </g>
-  <g class="heading narrow">
-    <text x="150" y="176">Reusable<tspan x="150" dy="43">database</tspan></text>
-    <text x="450" y="176">Sample<tspan x="450" dy="43">selection</tspan></text>
-    <text x="750" y="176">PhenoRadar<tspan x="750" dy="43">inputs</tspan></text>
+    <g transform="translate(0 60)">
+      <rect class="aa0" x="0" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa2" x="26.3" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa0" x="52.6" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa1" x="78.9" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa0" x="105.2" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa1" x="131.5" width="23.3" height="27" rx="2.8"/>
+      <text x="11.65 37.95 64.25 90.55 116.85 143.15" y="19.71">MRVALV</text>
+    </g>
+    <g transform="translate(0 90)">
+      <rect class="aa0" x="0" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa2" x="26.3" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa0" x="52.6" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa1" x="78.9" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa2" x="105.2" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa1" x="131.5" width="23.3" height="27" rx="2.8"/>
+      <text x="11.65 37.95 64.25 90.55 116.85 143.15" y="19.71">MRVAFV</text>
+    </g>
+    <g transform="translate(0 120)">
+      <rect class="aa0" x="0" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa1" x="26.3" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa0" x="52.6" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa3" x="78.9" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa2" x="105.2" width="23.3" height="27" rx="2.8"/>
+      <rect class="aa1" x="131.5" width="23.3" height="27" rx="2.8"/>
+      <text x="11.65 37.95 64.25 90.55 116.85 143.15" y="19.71">MKV-FI</text>
+    </g>
   </g>
 </svg>

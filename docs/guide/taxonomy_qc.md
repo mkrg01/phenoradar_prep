@@ -130,10 +130,15 @@ limits comparisons to a marker list.
 
 ## Tree QC
 
-Start with the [trait-free example](analysis.md#check-the-tree-without-traits).
-Only the `all` tree controls exclusions. Set `phylogeny.taxonomy_check.exclude_ranks`
-to `[]` to keep flagged samples, or `[family]` for the supplied pruning policy.
-An optional `phenotyped` tree uses the retained cohort and reports its own conflicts.
+The [tree check](../methods/taxonomy_qc.md#unrooted-tree-comparisons) flags
+samples whose placement conflicts with their recorded taxonomy. By default,
+the workflow prunes individual family-level outliers and intruders from
+the `all` tree before generating orthogroup expression tables and alignments.
+
+To review flagged samples without removing them, set
+`phylogeny.taxonomy_check.exclude_ranks` to `[]` as in the
+[trait-free example](analysis.md#check-the-tree-without-traits).
+The `phenotyped` tree reports conflicts without changing the retained samples.
 
 ### Tree reports
 
