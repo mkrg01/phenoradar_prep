@@ -27,7 +27,7 @@ odb:
 mintx:
   version: 0.7.9
   executable: mintx  # PATH or an absolute path
-  reads: auto  # auto, local, remote, ena, ddbj, sra
+  reads: auto  # Prefer Full or FASTQ, then Lite. See docs/mintx.md for provider and local-only modes.
   sra_roots: [/usr/local/shared_data/sra, /usr/local/shared_data/dra]
   max_reads: null  # Individual reads, not pairs. null uses the entire library.
   completeness_threshold: 0.5  # Before translation and mapping. Can be lowered in a new build.

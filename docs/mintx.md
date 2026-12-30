@@ -19,20 +19,30 @@ can run without VDB. Keep the host environment active for job submission.
 
 | Setting | Behavior |
 | --- | --- |
-| `auto` | Look for a local SRA file, then give the run accession to MinTx. |
-| `local` | Require an existing local SRA file. No network lookup for reads or experiment IDs. |
-| `remote` | Skip local discovery and let MinTx choose a provider. |
-| `ena`, `ddbj`, `sra` | Request that provider explicitly. |
+| `auto` (default) | Local Full → public Full or FASTQ → local Lite → public Lite. |
+| `local` | Local Full → local Lite. No network lookup for reads or experiment IDs. |
+| `remote` | Public Full or FASTQ → public Lite. |
+| `sra` | NCBI Full → NCBI Lite. |
+| `ena`, `ddbj` | Request FASTQ only from the specified provider. |
+
+MinTx chooses among NCBI Full and ENA/DDBJ FASTQ by estimated transfer time.
+Lite is tried only if MinTx cannot find or download a normal input. This can
+include a temporary outage. Invalid local files and assembly failures stop the
+job. Reuse keeps the original input choice even if Full becomes available later.
 
 For [NIG](https://sc.ddbj.nig.ac.jp/guides/Database/) supply the experiment
 accession in `experiment`, `experiment_accession` or `experiment_id`. For example,
 `DRX014496` resolves `DRR016127` under
 `/usr/local/shared_data/dra/sra/ByExp/sra/DRX/DRX014/DRX014496/DRR016127/DRR016127.sra`.
-With `auto`, a missing DRX may require a small DDBJ metadata request. Availability
-varies by run and node. Use `local` to prevent a download if the mount is unavailable. A readable but invalid file fails the task.
+The DRA mirror under `sralite/ByExp/litesra` can contain both formats. Workers
+use `kar -t` (SRA Toolkit) to inspect physical quality columns in its `.sra`
+files. Without `kar`, `auto` skips those ambiguous files and `local` reports an
+error. With `auto`, a missing experiment accession may require a DDBJ metadata
+request. Use `local` to prevent downloads.
 
 On other systems, add absolute roots to `mintx.sra_roots`. Each can contain
-`RUN.sra`, `RUN/RUN.sra`, or the ByRun/ByExp archive layout. For a private
+`RUN.sra`, `RUN/RUN.sra`, or the ByRun/ByExp archive layout. Lite files may
+end in `.sralite` or `.lite.sra`. For a private
 SRA file set `private_file=yes` and `read1_path` only. For paired FASTQ,
 supply both paths. Files must be visible to the worker.
 

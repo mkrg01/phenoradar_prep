@@ -49,13 +49,23 @@ def test_screen_before_mapping_and_reuse_when_cutoff_changes(dataset_project, mo
     dataset.worker(build, 1)
     monkeypatch.delenv("FAKE_MINTX_EM_LIMIT")
     monkeypatch.setenv("FAKE_MINTX_LOW_BUSCO", "1")
+    monkeypatch.setenv("FAKE_MINTX_NO_FULL", "1")
     dataset.worker(build, 2)
+    monkeypatch.delenv("FAKE_MINTX_NO_FULL")
+    attempts = [e["args"] for e in native_events(build) if e["species"].endswith("_SRR2")]
+    assert ["--sra-lite" in a for a in attempts] == [False, True]
     inputs = dataset.materialize(build)
     assert [r["run"] for r in read_tsv(inputs / "metadata.tsv")] == ["SRR1"]
     assert [r["passed"] for r in read_tsv(build / "qc/completeness.tsv")] == ["1", "0"]
     def em(path):
         return [(r["em_iterations"], r["em_limit_warning"]) for r in read_tsv(path / "qc/completeness.tsv")]
     assert em(build) == [("12000", "1"), ("82", "0")]
+    qc = read_tsv(build / "qc/completeness.tsv")
+    assert [(r["read_source"], r["read_format"], r["read_fallback_reason"]) for r in qc] == [
+        ("NCBI", "SRA_Full", "none"), ("NCBI", "SRA_Lite", "no_full_source")]
+    assert [r["read_acquisition_method"] for r in qc] == ["public_sra", "public_sra_lite"]
+    assert all(r["read_checksums"].startswith("md5:") for r in qc)
+    assert qc[0]["read_checksums"] != qc[1]["read_checksums"]
     assert not list((inputs / "cds").glob("*SRR2*"))
     data = dataset.load(build)
     for item in data["items"]:
@@ -71,6 +81,9 @@ def test_screen_before_mapping_and_reuse_when_cutoff_changes(dataset_project, mo
     assert not dataset.submit(second, until="quant", dry_run=True)
     assert len(read_tsv(dataset.materialize(second) / "metadata.tsv")) == 2
     assert em(second) == em(build)
+    from read_processing import INPUT_FIELDS
+    for new, old in zip(read_tsv(second / "qc/completeness.tsv"), qc, strict=True):
+        assert all(new[k] == old[k] for k in INPUT_FIELDS)
     assert not native_events(second)
 
 
@@ -88,9 +101,12 @@ def test_screened_products_survive_portable_publication(dataset_project, fake_od
     build = dataset.prepare(root, "screen", config)
     dataset.submit(build, until="quant", dry_run=True)
     for i in (1, 2):
+        if i == 2:
+            monkeypatch.setenv('FAKE_MINTX_NO_FULL', '1')
         dataset.worker(build, i)
     monkeypatch.setenv("FAKE_MINTX_LOW_BUSCO", "1")
     dataset.worker(build, 3)
+    monkeypatch.delenv('FAKE_MINTX_NO_FULL')
     dataset.materialize(build)
     taxonomy = root / "resources/taxonomy/taxa.sqlite"
     taxonomy.parent.mkdir(parents=True)
@@ -102,7 +118,13 @@ def test_screened_products_survive_portable_publication(dataset_project, fake_od
     execute(root, build, "database", env, mapping=True)
     complete(build)
     db = load_complete(build)
-    assert {r['em_iterations'] for r in read_tsv(build / 'database/sample_processing.tsv')} == {'82'}
+    table = read_tsv(build / 'database/sample_processing.tsv')
+    assert {r['em_iterations'] for r in table} == {'82'}
+    assert {r['read_format'] for r in table} == {'SRA_Full', 'SRA_Lite'}
+    assert all(r['read_source'] == 'NCBI' and r['input_records'] == '10000' for r in table)
+    from sample_processing import write_summary
+    write_summary(root / 'export.tsv', db)
+    assert read_tsv(root / 'export.tsv') == table
     assert set(db["screened"]) == {"Gamma_plant_G1"}
     assert len(db["products"]) == 2
     from build_reports import progress, read_context, verify_progress
@@ -125,3 +147,5 @@ def test_screened_products_survive_portable_publication(dataset_project, fake_od
     second = dataset.prepare(root, "reuse_screened", config)
     assert not dataset.submit(second, until="quant", dry_run=True)
     assert len(read_tsv(dataset.materialize(second) / "metadata.tsv")) == 3
+    assert [r['read_format'] for r in read_tsv(second / 'qc/completeness.tsv')] == [
+        'SRA_Full', 'SRA_Lite', 'SRA_Lite']

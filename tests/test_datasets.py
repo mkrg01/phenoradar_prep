@@ -30,7 +30,7 @@ def dataset_project(tmp_path, tiny_inputs, monkeypatch):
     from mintx_reads import resolve_reads
     def synthetic_accession(row, config, scratch):
         if row['run'] in ('A1', 'A2', 'B1', 'G1', 'G2') and row.get('private_file') != 'yes':
-            return ['-i', row['run']], 'public_auto'
+            return ['-i', row['run'], '--sra-cache', str(scratch / 'reads')], 'public_auto'
         return resolve_reads(row, config, scratch)
     monkeypatch.setattr('mintx_run.resolve_reads', synthetic_accession)
     root = tmp_path / "project"

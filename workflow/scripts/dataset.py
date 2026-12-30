@@ -20,7 +20,7 @@ from configuration import validate_analysis, validate_keys
 from accession_exclusions import partition, read_exclusions
 from phase_config import read_yaml
 from layout import run_layout
-from read_processing import EM_FIELDS, em_summary
+from read_processing import EM_FIELDS, INPUT_FIELDS, em_summary, input_summary
 from sample_identity import select_samples
 from dataset_software import resolve as resolve_software, validate as validate_software
 from build_versioning import metadata_history, naming_mode, timestamp_directory
@@ -623,13 +623,15 @@ def materialize(path):
             fraction = (counts[COUNTS[0]] + counts[COUNTS[1]]) / counts[COUNTS[-1]]
             qc.append(dict(species=item['species'], run=item['row']['run'], complete=fraction,
                            threshold=cutoff, passed=int(fraction >= cutoff),
-                           **em_summary(p['quant'].get('provenance', {}).get('processing'))))
+                           **em_summary(p['quant'].get('provenance', {}).get('processing')),
+                           **input_summary(p['reference'].get('provenance', {}).get('processing'))))
             if fraction < cutoff:
                 excluded.append(dict(species=item['species'], run=item['row']['run'],
                                      reason='below_completeness_threshold'))
                 continue
             selected.append(item); products[item["species"]] = p
-        write_tsv(path / 'qc/completeness.tsv', ['species', 'run', 'complete', 'threshold', 'passed', *EM_FIELDS], qc)
+        write_tsv(path / 'qc/completeness.tsv', ['species', 'run', 'complete', 'threshold', 'passed',
+                                                 *EM_FIELDS, 'read_acquisition_method', *INPUT_FIELDS], qc)
         if not selected:
             raise ValueError('no samples passed the MinTx completeness threshold, see qc/completeness.tsv')
         target.parent.mkdir(parents=True, exist_ok=True)

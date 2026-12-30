@@ -23,6 +23,19 @@ elif args[0] == 'assemble':
         print(json.dumps({"args": args, "species": work.name}), file=handle)
     if os.getenv("FAKE_MINTX_FAIL_ASSEMBLY"):
         raise SystemExit(1)
+    if '--sra-cache' in args:
+        import hashlib
+        run = value('-i')
+        lite = '--sra-lite' in args
+        if not lite and os.getenv('FAKE_MINTX_NO_FULL'):
+            print(f'Error: could not obtain {run} in {value("--sra-cache")}\n'
+                  f'Caused by:\n    no available public read source for {run}', file=sys.stderr)
+            raise SystemExit(1)
+        cache = Path(value('--sra-cache')) / run
+        cache.mkdir(parents=True, exist_ok=True)
+        file = cache / (run + ('.sralite' if lite else '.sra'))
+        file.write_bytes(b'lite' if lite else b'full')
+        (cache / (file.name + '.verified')).write_text('4 ' + hashlib.md5(file.read_bytes()).hexdigest() + '\n')
     warning = os.getenv("FAKE_MINTX_EM_LIMIT")
     print(f"mintx quant: 4000 of 5000 fragments assigned, {12000 if warning else 82} EM iterations", file=sys.stderr)
     if warning:

@@ -56,7 +56,12 @@ table. Reused products retain their generating versions.
 | `scientific_name` | Biological species name |
 | `run_accession` | Input run accession or private run identifier |
 | `mintx_version`, `assembly_method` | Generating software |
-| `read_acquisition_method` | Local SRA, private file(s) or the requested public provider |
+| `read_acquisition_method` | Selected local or download method. Older builds may report only `public_auto`. |
+| `read_source` | `NIG_DRA`, `local`, `NCBI`, `ENA`, `DDBJ`, or `private` |
+| `read_format` | `SRA_Full`, `SRA_Lite`, `FASTQ`, `FASTA`, or `BAM` |
+| `read_fallback_reason` | `none`, `no_local_full`, `no_full_source` (including failed lookups), or `full_download_failed` |
+| `read_checksums` | File digests in mate order, comma-separated. MD5 for NCBI/ENA, SHA-256 for DDBJ and local public archives. Private files are not hashed. |
+| `input_records`, `input_bases` | Individual reads and bases used by MinTx after applying the read limit |
 | `fastp_applied` | `no` for the native workflow |
 | `em_iterations` | Maximum number of MinTx EM steps across groups of transcripts sharing reads |
 | `em_limit_warning` | 1 if MinTx reported a group reaching the limit before convergence, 0 otherwise |
@@ -64,8 +69,9 @@ table. Reused products retain their generating versions.
 | `phenoradar_prep_version` | Workflow version |
 | `orthodb_release`, `orthodb_clade` | Mapping reference |
 
-Both EM fields also appear in `qc/completeness.tsv`, including for screened
-samples. Blank values mean the generating run did not record the diagnostic.
+The read and EM fields also appear in `qc/completeness.tsv` for all screened
+samples. Unrecorded values are blank or `unknown`. The checksums cover the
+entire input files even when MinTx uses only a subset.
 
 ## Result files
 

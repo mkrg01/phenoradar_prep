@@ -1,4 +1,5 @@
 """One MinTx assembly and group-TPM fit, then marker estimation on the selected CDS."""
+from collections import deque
 import csv
 import json
 import math
@@ -16,16 +17,22 @@ from common import atomic_writer, now, read_tsv, write_json
 from dataset_assets import (COUNTS, busco_full, register_busco, register_quant, register_reference,
                             validate_abundance, verify)
 from mintx_reads import resolve_reads
+from read_acquisition import assemble_reads
+from read_processing import check_read_inputs
 from sample_processing import generating_conditions
 
 POLICY_VERSION = 1
 
 
-def quant_diagnostics(lines):
+def quant_diagnostics(lines, *, errors=None):
     """Forward MinTx stderr and record the point fit, independently of bootstraps."""
     result = {}
     for line in lines:
         sys.stderr.write(line)
+        if errors is not None:
+            if line.startswith('Error: '):
+                errors.clear()
+            errors.append(line)
         match = re.fullmatch(r'mintx quant: \d+ of \d+ fragments assigned, (\d+) EM iterations', line.strip())
         if match:
             result['em_iterations'] = int(match[1])
@@ -183,9 +190,11 @@ def run(path, manifest, item, work, products, lock):
                 subprocess.run(command, check=True, **options)
                 return
             with subprocess.Popen(command, stderr=subprocess.PIPE, text=True, errors='replace', **options) as proc:
-                diagnostics = quant_diagnostics(proc.stderr)
+                # MinTx reports acquisition and assembly failures with the same exit code.
+                tail = deque(maxlen=24)
+                diagnostics = quant_diagnostics(proc.stderr, errors=tail)
                 if proc.wait():
-                    raise subprocess.CalledProcessError(proc.returncode, command)
+                    raise subprocess.CalledProcessError(proc.returncode, command, stderr=''.join(tail))
                 return diagnostics
         dest = work / 'products'
         dest.mkdir(exist_ok=True)
@@ -196,18 +205,22 @@ def run(path, manifest, item, work, products, lock):
         if not products.get('reference') or not products.get('quant'):
             raw = manifest['raw_inputs'].get(name, {})
             row = dict(item['row'], **{key: value['path'] for key, value in raw.items()})
-            inputs, method = resolve_reads(row, m, scratch)
             args = ['--max-reads', m['max_reads']] if m.get('max_reads') else []
-            quant_qc = execute(
-                m['executable'], 'assemble', *inputs, *args, '-t', threads, '--genetic-code', code,
-                '--representative-grouping', 'standard', '--representative-selection', 'standard',
-                '--representatives', 'reps.fa', '--representative-quant', 'groups.tsv',
-                '-o', 'transcripts.fa', '--report', 'report.tsv', capture_quant=True)
+            def assemble(inputs):
+                return execute(
+                    m['executable'], 'assemble', *inputs, *args, '-t', threads, '--genetic-code', code,
+                    '--representative-grouping', 'standard', '--representative-selection', 'standard',
+                    '--representatives', 'reps.fa', '--representative-quant', 'groups.tsv',
+                    '-o', 'transcripts.fa', '--report', 'report.tsv', capture_quant=True)
+            quant_qc, acquisition = assemble_reads(row, m, scratch, resolve_reads(row, m, scratch), assemble)
             report = dict(line.split('\t', 1) for line in (scratch / 'report.tsv').read_text().splitlines())
             processing['read_processing'] = {
-                'assembly': {'method': method, 'records': int(report['input_records']),
+                'assembly': {**acquisition, 'records': int(report['input_records']),
                              'bases': int(report['input_bases'])},
                 'quant': quant_qc}
+            for key in ('reference', 'quant'):
+                if products.get(key):
+                    check_read_inputs(products[key].get('provenance', {}).get('processing'), processing)
             step = 'cds'
             stage('running', step)
             opts = ['--threads', 1, '--codon_table', code]

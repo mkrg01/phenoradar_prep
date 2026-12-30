@@ -3,12 +3,12 @@ import copy
 from pathlib import Path
 
 from common import write_tsv
-from read_processing import EM_FIELDS, summary as read_summary
+from read_processing import EM_FIELDS, INPUT_FIELDS, check_read_inputs, summary as read_summary
 
 
 FIELDS = ['sample_id', 'scientific_name', 'run_accession', 'mintx_version',
           'assembly_method', 'read_acquisition_method', 'fastp_applied', 'marker_lineage', 'completeness_percent',
-          'phenoradar_prep_version', 'orthodb_release', 'orthodb_clade', *EM_FIELDS]
+          'phenoradar_prep_version', 'orthodb_release', 'orthodb_clade', *EM_FIELDS, *INPUT_FIELDS]
 PRODUCT_KEYS = ('reference', 'busco', 'quant')
 
 
@@ -49,6 +49,8 @@ def with_read_processing(processing, products):
     reads = {}
     for key, stage in (('reference', 'assembly'), ('quant', 'quant')):
         recorded = (products.get(key) or {}).get('provenance', {}).get('processing') or {}
+        if stage == 'quant':
+            check_read_inputs({'read_processing': reads}, recorded)
         value = recorded.get('read_processing', {}).get(stage)
         if value is not None:
             reads[stage] = copy.deepcopy(value)
