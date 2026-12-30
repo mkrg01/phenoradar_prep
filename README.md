@@ -9,6 +9,8 @@ The workflow uses [AMALGKIT](https://github.com/kfuku52/amalgkit) to search
 the Sequence Read Archive (SRA) for RNA-seq runs and generate a sample table.
 For each selected run, [MinTx](https://github.com/kfuku52/mintx) automatically
 downloads the reads, assembles transcripts and estimates their abundance.
+Predicted proteins are then mapped to [OrthoDB](https://www.orthodb.org/)
+orthogroups, and expression is aggregated within each group.
 
 ![A reusable RNA-seq database supplies PhenoRadar inputs. Each of five species tree tips lines up with its trait value, pair and block IDs, orthogroup expression and aligned amino-acid sequence.](docs/images/workflow.svg)
 
