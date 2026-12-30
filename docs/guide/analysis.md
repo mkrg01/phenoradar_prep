@@ -13,7 +13,7 @@ or set `taxonomy_screen.enabled: false` to ignore the votes.
 ## Build six plant samples
 
 After [installation](../running.md), preview [six public runs](../../examples/phylogeny/metadata.tsv).
-A compatible sample from the [quick start](../quickstart.md) can be reused.
+This example includes an outgroup and can run independently of the [quick start](../quickstart.md).
 
 ```bash
 ./run_build.sh plan --metadata examples/phylogeny/metadata.tsv

@@ -37,4 +37,4 @@ python workflow/scripts/container_runtime.py
 For a runtime outside `PATH`, set `PHENORADAR_CONTAINER_RUNTIME` to its absolute
 executable path. See [NIG and HGC](containers.md) for scheduler commands.
 
-Continue to the [one-run example](quickstart.md).
+Continue to the [AMALGKIT quick start](quickstart.md).

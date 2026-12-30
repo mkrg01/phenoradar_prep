@@ -58,6 +58,27 @@ def test_example_build_plan(tmp_path, example, size):
     assert {r["action"] for r in rows} == {"new"}
 
 
+def test_quickstart_build_uses_selected_leaf_runs(tmp_path):
+    for path in ("examples/cleome/metadata.yaml", "datasets/angiosperm_leaf/select_rules.tsv",
+                 "config/build.yaml", "config/excluded_accessions.tsv", "workflow/pipeline_defaults.yaml"):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / path, tmp_path / path)
+    curated = tmp_path / "curated.tsv"
+    curated.write_text(
+        "scientific_name\trun\ttaxid\tbioproject\tsample_group\texclusion\ttotal_bases\n"
+        "Cleome africana\tRUN1\t860685\tPRJNA542714\tleaf\tno\t100\n"
+        "Cleome africana\tRUN2\t860685\tPRJNA542714\tleaf\tno\t200\n"
+        "Cleome africana\tRUN3\t860685\tPRJNA542714\tleaf\tlow_nspots\t300\n"
+        "Cleome arabica\tRUN4\t511509\tPRJNA542714\tleaf\tno\t150\n"
+    )
+    subprocess.run([ROOT / "run_metadata.sh", "update", "--root", tmp_path,
+                    "--config", "examples/cleome/metadata.yaml", "--metadata", curated], check=True)
+    subprocess.run([ROOT / "run_build.sh", "plan", "--root", tmp_path,
+                    "--metadata", "work/cleome/metadata.tsv"], check=True)
+    rows = read_tsv(tmp_path / "reports/plan/plan.tsv")
+    assert sorted(r["run"] for r in rows) == ["RUN2", "RUN4"]
+
+
 @pytest.mark.parametrize("example", ["minimal", "phylogeny", "trait_analysis"])
 def test_example_analysis_settings(monkeypatch, example):
     examples = ROOT / "examples"

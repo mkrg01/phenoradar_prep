@@ -1,6 +1,6 @@
 # Documentation
 
-[Install](running.md) → [Run one sample](quickstart.md) → [Analyze a cohort](guide/analysis.md) → [Use PhenoRadar](guide/phenoradar.md)
+[Install](running.md) → [Select public runs with AMALGKIT](quickstart.md) → [Analyze a cohort](guide/analysis.md) → [Use PhenoRadar](guide/phenoradar.md)
 
 ## User guide
 
@@ -25,4 +25,4 @@ See [citations](reference/citations.md) for software and data sources.
 [Inputs](reference/inputs.md) · [Settings](reference/configuration.md) ·
 [Reference data](reference/databases.md) · [Outputs](reference/outputs.md)
 
-[Release notes](../CHANGELOG.md) · [Contributing](../CONTRIBUTING.md)
+[Contributing](../CONTRIBUTING.md) · [MIT license](../LICENSE)

@@ -1,0 +1,10 @@
+# Keep the example separate from the curated angiosperm datasets.
+name: cleome
+metadata: work/cleome/metadata.tsv
+excluded_accessions: config/excluded_accessions.tsv
+metadata_selection:
+  search_string: 'PRJNA542714 AND Cleome[Organism]'
+  sample_group: leaf
+  rule_set: plantae
+  rules: datasets/angiosperm_leaf/select_rules.tsv
+  accepted_samples: work/cleome/accepted_samples.tsv

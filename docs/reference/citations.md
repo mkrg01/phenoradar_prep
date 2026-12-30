@@ -1,6 +1,6 @@
 # How to cite
 
-[Methods and reporting](../methods/index.md) · [Citation metadata](../../CITATION.cff)
+[Methods and reporting](../methods/index.md)
 
 Report the [phenoradar_prep release](https://github.com/mkrg01/phenoradar_prep/releases)
 or exact commit, image digest from `image.json` and relevant reference

@@ -1,8 +1,0 @@
-cff-version: 1.2.0
-message: "Please cite the release or commit you used and the tools and datasets used in your analysis."
-title: phenoradar_prep
-type: software
-authors:
-  - name: phenoradar_prep contributors
-repository-code: https://github.com/mkrg01/phenoradar_prep
-url: https://github.com/mkrg01/phenoradar_prep/releases
