@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="306" viewBox="0 0 960 306" role="img" aria-labelledby="d3-title d3-desc">
   <title id="d3-title">From RNA-seq reads to PhenoRadar inputs</title>
-  <desc id="d3-desc">RNA-seq reads are assembled and quantified with MinTx. Orthogroup mapping with OrthoDB completes the RNA-seq database. The five tips of the species tree align with trait, pair ID, block ID, orthogroup expression and amino-acid sequence. The first tip is in block 1 without a contrast pair.</desc>
+  <desc id="d3-desc">RNA-seq reads are assembled and quantified with MinTx. Orthogroup mapping with OrthoDB completes the RNA-seq database. The five tips of the species tree align with trait, pair ID, block ID, orthogroup expression and amino-acid sequence. The first tip is in block 1 without a contrast pair. Residue colors in the illustrative alignment group I/L/V/A/M (aliphatic), F (aromatic), K (positive), E (negative), S/T (polar). Dashes mark gaps.</desc>
   <style>
     text { font-family: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; font-variant-numeric: tabular-nums }
     .mono { font-family: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace }
@@ -18,9 +18,13 @@
     .h2 { fill: #59bfe6 }
     .h3 { fill: #1487b9 }
     .h4 { fill: #0a4566 }
-    .hair { fill: #e8ebed }
-    .neutral { fill: #f6f7f8 }
     .reverse { fill: #ffffff }
+    .aa-aliphatic { fill: #f5f7f8 } .res-aliphatic { fill: #27333c }
+    .aa-aromatic { fill: #d9e1e9 } .res-aromatic { fill: #314256 }
+    .aa-positive { fill: #cfebfb } .res-positive { fill: #005e85 }
+    .aa-negative { fill: #fbe1da } .res-negative { fill: #983721 }
+    .aa-polar { fill: #d9f1e9 } .res-polar { fill: #156555 }
+    .aa-gap { fill: #ffffff } .res-gap { fill: #65737e }
   </style>
   <rect width="960" height="306" fill="#fff"/>
   <g>
@@ -61,7 +65,7 @@
             M333.74 130H419 M333.74 182.5H377.84
             M419 165H377.84V200H419
             M294.05 252.5H377.84 M419 235H377.84V270H419" class="s-deep" fill="none" stroke-width="2.2"/>
-      <g aria-label="Trait 0, pair unassigned, block 1, sequence MKV-LI">
+      <g aria-label="Trait 0, pair unassigned, block 1, sequence MKV-LS">
         <circle cx="430" cy="130" r="11" fill="none" class="s-deep" stroke-width="1.9"/>
         <text x="430" y="135.3" font-size="15" font-weight="600" class="ink" text-anchor="middle">0</text>
         <text x="501" y="136" font-size="18" font-weight="500" class="sub" text-anchor="middle">–</text>
@@ -71,20 +75,20 @@
         <rect x="703.75" y="114.5" width="26.5" height="31" class="h4" rx="2"/>
         <rect x="733.75" y="114.5" width="26.5" height="31" class="h2" rx="2"/>
         <rect x="763.75" y="114.5" width="26.5" height="31" class="h0" rx="2"/>
-        <rect x="804" y="114.5" width="22" height="31" class="neutral" rx="1.8"/>
-        <text x="815" y="136.5" font-size="18" font-weight="700" class="ink mono" text-anchor="middle">M</text>
-        <rect x="828" y="114.5" width="22" height="31" class="tint" rx="1.8"/>
-        <text x="839" y="136.5" font-size="18" font-weight="700" class="deep mono" text-anchor="middle">K</text>
-        <rect x="852" y="114.5" width="22" height="31" class="neutral" rx="1.8"/>
-        <text x="863" y="136.5" font-size="18" font-weight="700" class="ink mono" text-anchor="middle">V</text>
-        <rect x="876" y="114.5" width="22" height="31" class="hair" rx="1.8"/>
-        <text x="887" y="136.5" font-size="18" font-weight="700" class="sub mono" text-anchor="middle">-</text>
-        <rect x="900" y="114.5" width="22" height="31" class="neutral" rx="1.8"/>
-        <text x="911" y="136.5" font-size="18" font-weight="700" class="ink mono" text-anchor="middle">L</text>
-        <rect x="924" y="114.5" width="22" height="31" class="tint" rx="1.8"/>
-        <text x="935" y="136.5" font-size="18" font-weight="700" class="deep mono" text-anchor="middle">I</text>
+        <rect x="804" y="114.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="815" y="136.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">M</text>
+        <rect x="828" y="114.5" width="22" height="31" class="aa-positive" rx="1.8"/>
+        <text x="839" y="136.5" font-size="18" font-weight="700" class="res-positive mono" text-anchor="middle">K</text>
+        <rect x="852" y="114.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="863" y="136.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">V</text>
+        <rect x="876" y="114.5" width="22" height="31" class="aa-gap" rx="1.8"/>
+        <text x="887" y="136.5" font-size="18" font-weight="700" class="res-gap mono" text-anchor="middle">-</text>
+        <rect x="900" y="114.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="911" y="136.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">L</text>
+        <rect x="924" y="114.5" width="22" height="31" class="aa-polar" rx="1.8"/>
+        <text x="935" y="136.5" font-size="18" font-weight="700" class="res-polar mono" text-anchor="middle">S</text>
       </g>
-      <g aria-label="Trait 0, pair 1, block 1, sequence MKIALV">
+      <g aria-label="Trait 0, pair 1, block 1, sequence MKITLV">
         <circle cx="430" cy="165" r="11" fill="none" class="s-deep" stroke-width="1.9"/>
         <text x="430" y="170.3" font-size="15" font-weight="600" class="ink" text-anchor="middle">0</text>
         <text x="501" y="171" font-size="18" font-weight="500" class="deep" text-anchor="middle">1</text>
@@ -94,20 +98,20 @@
         <rect x="703.75" y="149.5" width="26.5" height="31" class="h0" rx="2"/>
         <rect x="733.75" y="149.5" width="26.5" height="31" class="h3" rx="2"/>
         <rect x="763.75" y="149.5" width="26.5" height="31" class="h4" rx="2"/>
-        <rect x="804" y="149.5" width="22" height="31" class="neutral" rx="1.8"/>
-        <text x="815" y="171.5" font-size="18" font-weight="700" class="ink mono" text-anchor="middle">M</text>
-        <rect x="828" y="149.5" width="22" height="31" class="tint" rx="1.8"/>
-        <text x="839" y="171.5" font-size="18" font-weight="700" class="deep mono" text-anchor="middle">K</text>
-        <rect x="852" y="149.5" width="22" height="31" class="wash" rx="1.8"/>
-        <text x="863" y="171.5" font-size="18" font-weight="700" class="alt mono" text-anchor="middle">I</text>
-        <rect x="876" y="149.5" width="22" height="31" class="tint" rx="1.8"/>
-        <text x="887" y="171.5" font-size="18" font-weight="700" class="deep mono" text-anchor="middle">A</text>
-        <rect x="900" y="149.5" width="22" height="31" class="neutral" rx="1.8"/>
-        <text x="911" y="171.5" font-size="18" font-weight="700" class="ink mono" text-anchor="middle">L</text>
-        <rect x="924" y="149.5" width="22" height="31" class="tint" rx="1.8"/>
-        <text x="935" y="171.5" font-size="18" font-weight="700" class="deep mono" text-anchor="middle">V</text>
+        <rect x="804" y="149.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="815" y="171.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">M</text>
+        <rect x="828" y="149.5" width="22" height="31" class="aa-positive" rx="1.8"/>
+        <text x="839" y="171.5" font-size="18" font-weight="700" class="res-positive mono" text-anchor="middle">K</text>
+        <rect x="852" y="149.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="863" y="171.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">I</text>
+        <rect x="876" y="149.5" width="22" height="31" class="aa-polar" rx="1.8"/>
+        <text x="887" y="171.5" font-size="18" font-weight="700" class="res-polar mono" text-anchor="middle">T</text>
+        <rect x="900" y="149.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="911" y="171.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">L</text>
+        <rect x="924" y="149.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="935" y="171.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">V</text>
       </g>
-      <g aria-label="Trait 1, pair 1, block 1, sequence MRVALV">
+      <g aria-label="Trait 1, pair 1, block 1, sequence MEVALV">
         <circle cx="430" cy="200" r="11" class="deep s-deep" stroke-width="1.9"/>
         <text x="430" y="205.3" font-size="15" font-weight="600" class="reverse" text-anchor="middle">1</text>
         <text x="501" y="206" font-size="18" font-weight="500" class="deep" text-anchor="middle">1</text>
@@ -117,20 +121,20 @@
         <rect x="703.75" y="184.5" width="26.5" height="31" class="h3" rx="2"/>
         <rect x="733.75" y="184.5" width="26.5" height="31" class="h2" rx="2"/>
         <rect x="763.75" y="184.5" width="26.5" height="31" class="h1" rx="2"/>
-        <rect x="804" y="184.5" width="22" height="31" class="neutral" rx="1.8"/>
-        <text x="815" y="206.5" font-size="18" font-weight="700" class="ink mono" text-anchor="middle">M</text>
-        <rect x="828" y="184.5" width="22" height="31" class="wash" rx="1.8"/>
-        <text x="839" y="206.5" font-size="18" font-weight="700" class="alt mono" text-anchor="middle">R</text>
-        <rect x="852" y="184.5" width="22" height="31" class="neutral" rx="1.8"/>
-        <text x="863" y="206.5" font-size="18" font-weight="700" class="ink mono" text-anchor="middle">V</text>
-        <rect x="876" y="184.5" width="22" height="31" class="tint" rx="1.8"/>
-        <text x="887" y="206.5" font-size="18" font-weight="700" class="deep mono" text-anchor="middle">A</text>
-        <rect x="900" y="184.5" width="22" height="31" class="neutral" rx="1.8"/>
-        <text x="911" y="206.5" font-size="18" font-weight="700" class="ink mono" text-anchor="middle">L</text>
-        <rect x="924" y="184.5" width="22" height="31" class="tint" rx="1.8"/>
-        <text x="935" y="206.5" font-size="18" font-weight="700" class="deep mono" text-anchor="middle">V</text>
+        <rect x="804" y="184.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="815" y="206.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">M</text>
+        <rect x="828" y="184.5" width="22" height="31" class="aa-negative" rx="1.8"/>
+        <text x="839" y="206.5" font-size="18" font-weight="700" class="res-negative mono" text-anchor="middle">E</text>
+        <rect x="852" y="184.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="863" y="206.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">V</text>
+        <rect x="876" y="184.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="887" y="206.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">A</text>
+        <rect x="900" y="184.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="911" y="206.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">L</text>
+        <rect x="924" y="184.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="935" y="206.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">V</text>
       </g>
-      <g aria-label="Trait 1, pair 2, block 2, sequence MRVAFV">
+      <g aria-label="Trait 1, pair 2, block 2, sequence MEVAFV">
         <circle cx="430" cy="235" r="11" class="deep s-deep" stroke-width="1.9"/>
         <text x="430" y="240.3" font-size="15" font-weight="600" class="reverse" text-anchor="middle">1</text>
         <text x="501" y="241" font-size="18" font-weight="500" class="alt" text-anchor="middle">2</text>
@@ -140,18 +144,18 @@
         <rect x="703.75" y="219.5" width="26.5" height="31" class="h2" rx="2"/>
         <rect x="733.75" y="219.5" width="26.5" height="31" class="h1" rx="2"/>
         <rect x="763.75" y="219.5" width="26.5" height="31" class="h2" rx="2"/>
-        <rect x="804" y="219.5" width="22" height="31" class="neutral" rx="1.8"/>
-        <text x="815" y="241.5" font-size="18" font-weight="700" class="ink mono" text-anchor="middle">M</text>
-        <rect x="828" y="219.5" width="22" height="31" class="wash" rx="1.8"/>
-        <text x="839" y="241.5" font-size="18" font-weight="700" class="alt mono" text-anchor="middle">R</text>
-        <rect x="852" y="219.5" width="22" height="31" class="neutral" rx="1.8"/>
-        <text x="863" y="241.5" font-size="18" font-weight="700" class="ink mono" text-anchor="middle">V</text>
-        <rect x="876" y="219.5" width="22" height="31" class="tint" rx="1.8"/>
-        <text x="887" y="241.5" font-size="18" font-weight="700" class="deep mono" text-anchor="middle">A</text>
-        <rect x="900" y="219.5" width="22" height="31" class="wash" rx="1.8"/>
-        <text x="911" y="241.5" font-size="18" font-weight="700" class="alt mono" text-anchor="middle">F</text>
-        <rect x="924" y="219.5" width="22" height="31" class="tint" rx="1.8"/>
-        <text x="935" y="241.5" font-size="18" font-weight="700" class="deep mono" text-anchor="middle">V</text>
+        <rect x="804" y="219.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="815" y="241.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">M</text>
+        <rect x="828" y="219.5" width="22" height="31" class="aa-negative" rx="1.8"/>
+        <text x="839" y="241.5" font-size="18" font-weight="700" class="res-negative mono" text-anchor="middle">E</text>
+        <rect x="852" y="219.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="863" y="241.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">V</text>
+        <rect x="876" y="219.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="887" y="241.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">A</text>
+        <rect x="900" y="219.5" width="22" height="31" class="aa-aromatic" rx="1.8"/>
+        <text x="911" y="241.5" font-size="18" font-weight="700" class="res-aromatic mono" text-anchor="middle">F</text>
+        <rect x="924" y="219.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="935" y="241.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">V</text>
       </g>
       <g aria-label="Trait 0, pair 2, block 2, sequence MKV-FI">
         <circle cx="430" cy="270" r="11" fill="none" class="s-deep" stroke-width="1.9"/>
@@ -163,18 +167,18 @@
         <rect x="703.75" y="254.5" width="26.5" height="31" class="h3" rx="2"/>
         <rect x="733.75" y="254.5" width="26.5" height="31" class="h4" rx="2"/>
         <rect x="763.75" y="254.5" width="26.5" height="31" class="h2" rx="2"/>
-        <rect x="804" y="254.5" width="22" height="31" class="neutral" rx="1.8"/>
-        <text x="815" y="276.5" font-size="18" font-weight="700" class="ink mono" text-anchor="middle">M</text>
-        <rect x="828" y="254.5" width="22" height="31" class="tint" rx="1.8"/>
-        <text x="839" y="276.5" font-size="18" font-weight="700" class="deep mono" text-anchor="middle">K</text>
-        <rect x="852" y="254.5" width="22" height="31" class="neutral" rx="1.8"/>
-        <text x="863" y="276.5" font-size="18" font-weight="700" class="ink mono" text-anchor="middle">V</text>
-        <rect x="876" y="254.5" width="22" height="31" class="hair" rx="1.8"/>
-        <text x="887" y="276.5" font-size="18" font-weight="700" class="sub mono" text-anchor="middle">-</text>
-        <rect x="900" y="254.5" width="22" height="31" class="wash" rx="1.8"/>
-        <text x="911" y="276.5" font-size="18" font-weight="700" class="alt mono" text-anchor="middle">F</text>
-        <rect x="924" y="254.5" width="22" height="31" class="tint" rx="1.8"/>
-        <text x="935" y="276.5" font-size="18" font-weight="700" class="deep mono" text-anchor="middle">I</text>
+        <rect x="804" y="254.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="815" y="276.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">M</text>
+        <rect x="828" y="254.5" width="22" height="31" class="aa-positive" rx="1.8"/>
+        <text x="839" y="276.5" font-size="18" font-weight="700" class="res-positive mono" text-anchor="middle">K</text>
+        <rect x="852" y="254.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="863" y="276.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">V</text>
+        <rect x="876" y="254.5" width="22" height="31" class="aa-gap" rx="1.8"/>
+        <text x="887" y="276.5" font-size="18" font-weight="700" class="res-gap mono" text-anchor="middle">-</text>
+        <rect x="900" y="254.5" width="22" height="31" class="aa-aromatic" rx="1.8"/>
+        <text x="911" y="276.5" font-size="18" font-weight="700" class="res-aromatic mono" text-anchor="middle">F</text>
+        <rect x="924" y="254.5" width="22" height="31" class="aa-aliphatic" rx="1.8"/>
+        <text x="935" y="276.5" font-size="18" font-weight="700" class="res-aliphatic mono" text-anchor="middle">I</text>
       </g>
     </g>
   </g>
