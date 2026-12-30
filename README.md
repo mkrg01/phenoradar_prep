@@ -5,8 +5,9 @@ analyses in [PhenoRadar](https://github.com/mkrg01/phenoradar).
 
 ## Workflow
 
-phenoradar_prep uses [AMALGKIT](https://github.com/kfuku52/amalgkit) to build
-a sample table from SRA metadata.
+Start with RNA-seq reads from multiple species.
+[AMALGKIT](https://github.com/kfuku52/amalgkit) helps you select runs by
+species and tissue using metadata from the Sequence Read Archive (SRA).
 
 ![A reusable RNA-seq database supplies PhenoRadar inputs. Each of five species tree tips lines up with its trait value, pair and block IDs, orthogroup expression and aligned amino-acid sequence.](docs/images/workflow.svg)
 
