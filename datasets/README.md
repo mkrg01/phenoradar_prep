@@ -9,10 +9,10 @@ commands.
 | [angiosperm_leaf](angiosperm_leaf/README.md) | One leaf RNA-seq run per submitted NCBI TaxID |
 | [angiosperm_root](angiosperm_root/README.md) | One root RNA-seq run per submitted NCBI TaxID |
 
-Complete [installation](../docs/running.md#installation-and-normal-execution)
+Complete [installation](../docs/running.md)
 and run commands from the repository root. `run_metadata.sh` defaults to
 `datasets/angiosperm_leaf/build.yaml`; use `--config datasets/<name>/build.yaml`
-for another dataset. See [builds and analyses](../docs/datasets.md) for database
+for another dataset. See [builds and analyses](../docs/guide/building.md) for database
 submission, reuse, resources, and retries.
 
 ## Selection policy
@@ -31,7 +31,7 @@ rule uses its resolved species name. Exclusions are recorded as
 
 To select by species in a fixed NCBI taxonomy snapshot, set
 `metadata_selection.taxonomy_database` and the build's `taxonomy.database` to
-the same SQLite file. See [taxonomy references](../docs/references.md#taxonomy-reference).
+the same SQLite file. See [taxonomy references](../docs/reference/databases.md#taxonomy-reference).
 
 An accepted run whose name or TaxID changes competes again under the updated
 identity. SRA/BioSample confirmation uses submitted TaxIDs, or species-level
@@ -111,7 +111,7 @@ leave them unchanged. Keep the generated JSON files with the TSV. Creating a
 plan changes no records and deletes no files; applying it verifies the saved
 inputs. Reapply the unchanged plan to retry cleanup.
 
-For [sequence-based taxonomy screening](../docs/taxonomy_screening.md), add
+For [sequence-based taxonomy screening](../docs/guide/taxonomy_qc.md), add
 `--taxonomy-screen work/BUILD-taxonomy/screen.json --exclude-taxonomy` when
 creating a plan. Applying the plan saves flagged accessions as exclusions for
 subsequent metadata selection. Completed accepted runs are otherwise retained

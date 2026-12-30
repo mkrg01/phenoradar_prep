@@ -1,10 +1,10 @@
 # Reference data
 
-[Documentation](index.md)
+[Documentation](../index.md)
 
 Required taxonomy, OrthoDB, and KEGG references are prepared automatically under
-`resources/`. Completed snapshots are reused without automatic updates; keep
-their provenance with results. MinTx uses a [separate lineage index](configuration.md#shared-marker-references). The dating environment contains the [AngioCal fossil workbook](dating.md).
+`resources/`. Completed snapshots are reused without automatic updates. Keep
+their provenance with results. MinTx uses a [separate lineage index](../reference/configuration.md#shared-marker-references). The dating environment contains the [AngioCal fossil workbook](../methods/dating.md).
 
 ## Taxonomy reference
 
@@ -14,8 +14,7 @@ selected database is linked as `<build>/taxonomy.sqlite` and recorded in
 `taxonomy_selection.json`.
 
 For a snapshot outside the checkout, make the link target visible at the same
-absolute path inside the container. For example, before submitting jobs with
-Apptainer, bind the snapshot directory read-only:
+absolute path inside the container. Bind the directory read-only before submitting Apptainer jobs.
 
 ```bash
 ref=/archive/taxonomy/2026-11-20
@@ -28,7 +27,7 @@ Existing databases are reused without automatic updates.
 
 To refresh metadata selection and a new build together, prepare a snapshot at a
 new path and set both `metadata_selection.taxonomy_database` and
-`taxonomy.database` to it; see the [selection policy](../datasets/README.md#selection-policy).
+`taxonomy.database` to it. See the [selection policy](../../datasets/README.md#selection-policy).
 Keep reference snapshots at their recorded paths for builds and analyses.
 
 ## OrthoDB reference
@@ -55,7 +54,7 @@ Builds prepare references under `resources/orthodb/{version}_{ncbi_tax_id}/`.
 An existing reference is kept unchanged and reused for that release and clade.
 
 For advance setup and checksum verification, use a saved build's config and
-its reference path:
+its reference path.
 
 ```bash
 sbatch --cpus-per-task=1 --mem=40G run_pipeline.sh --configfile results/leaf/pipeline.yaml -- references
@@ -68,12 +67,9 @@ A new reference requires access to the OrthoDB download server. For v12.2,
 version v12-2. With a complete local snapshot this avoids a lookup of the
 current release. Keep snapshots from other releases in their own directories.
 
-For an offline build, start with a trusted, unpacked mapper directory named
-`odb12v2`, including `eukaryota` and `og_descriptions_tsv`. Run the following
-once in the workflow's Orthologer environment. This creates a private copy,
-checks its contents against the source, and records a frozen snapshot.
-Confirm the release separately before import. A directory name alone cannot
-establish which release the files came from.
+For offline import, verify the release of the unpacked `odb12v2` directory.
+It must include `eukaryota` and `og_descriptions_tsv`. In the Orthologer
+environment create a private, verified copy.
 
 ```bash
 python workflow/scripts/prepare_odb_reference.py \
@@ -81,19 +77,8 @@ python workflow/scripts/prepare_odb_reference.py \
   --local-data /archive/odb12v2
 ```
 
-Mapping jobs and retries share a pinned reference checksum recorded in provenance.
-Preparation validates an existing snapshot before pinning it, and writes only
-a per-run `reference-ready.json` receipt under the mapping work directory.
-Code updates and forced preparation leave the shared reference files unchanged.
-Mapping jobs copy `.todo` lists into their own workspace because Orthologer sorts
-these lists in place; large database files remain linked to the shared snapshot.
-Builds that reuse every mapping do not need reference preparation. If a pinned
-snapshot is missing or changed, restore the original snapshot before retrying;
-do not replace the pin with a checksum from a new download.
-
-To change releases, edit `odb.version` and
-[create a new build](datasets.md#update-orthodb-for-all-samples). Matching results
-are reused; other samples are remapped automatically.
+Mapping and retries pin a snapshot checksum. Restore the original files if
+the snapshot changes. To change releases, [start a new build](../guide/reuse.md#update-orthodb-for-all-samples).
 
 ### Mapping a reference proteome
 
@@ -103,7 +88,7 @@ first token must match the gene identifier used in the expression data. To join
 with an existing analysis, use its OrthoDB release and mapping clade.
 
 Run from the repository with ODB-mapper available on `PATH` or supply its
-environment with `--prefix`:
+environment with `--prefix`.
 
 ```bash
 python workflow/scripts/map_reference_proteins.py \
@@ -121,11 +106,11 @@ Use a dedicated output directory for each FASTA and reference combination.
 
 The KEGG branch downloads KOfam profiles, `ko_list`, and KO-to-MODULE/PATHWAY maps
 into `resources/kegg/snapshot_v1/`. Searches use the snapshot's `eukaryote.hal`.
-Completed snapshots work offline; download retries reuse `resources/kegg/downloads/`.
+Completed snapshots work offline. Download retries reuse `resources/kegg/downloads/`.
 The separate setup target is `kegg_references`.
 
 To prepare a new snapshot from local files, include profiles, `ko_list`, and the
-original `eukaryote.hal` from the same KOfam release:
+original `eukaryote.hal` from the same KOfam release.
 
 ```bash
 python workflow/scripts/prepare_kegg_reference.py \
@@ -142,4 +127,4 @@ Otherwise those maps are downloaded.
 Snapshots lacking `eukaryote.hal` must be rebuilt from matching inputs. Do not
 add a list from a different release to an existing snapshot. To refresh all KEGG
 data, archive **all of `resources/kegg/`, including downloads**, and prepare a
-new analysis; keeping the download cache reuses old data.
+new analysis. Keeping the download cache reuses old data.

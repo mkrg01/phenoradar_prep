@@ -1,0 +1,17 @@
+# Review the all-sample tree before assigning traits. Keep all flagged tips.
+inputs:
+  species_trait: null
+alignment:
+  enabled: false
+kegg:
+  enabled: false
+phylogeny:
+  trees: [all]
+  outgroup: Poa_supina
+  dating:
+    enabled: false
+  contrast_pairs:
+    enabled: false
+  taxonomy_check:
+    enabled: true
+    exclude_ranks: []

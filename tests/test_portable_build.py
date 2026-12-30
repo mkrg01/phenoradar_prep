@@ -47,6 +47,19 @@ def completed_project(dataset_project, fake_odb, frozen_reference, command_envir
     return root,build,env,events
 
 
+def test_quickstart_expression_outputs(completed_project):
+    root, build, env, _ = completed_project
+    examples = Path(__file__).resolve().parents[1] / "examples/minimal"
+    shutil.copytree(examples, root / "examples/minimal")
+    run = analysis.prepare(root, "expression", root / "examples/minimal/analysis.yaml", build)
+    execute(root, run, "all", env)
+    analysis.validate_outputs(run, analysis.load(run))
+    for relative in ("metadata/species_metadata.tsv", "orthogroups/expression/tpm.tsv.zst",
+                     "orthogroups/expression/mapping_qc.tsv"):
+        assert read_tsv(run / relative)
+    assert not (run / "expression/sequence_tpm.tsv.gz").exists()
+
+
 def test_bundle_relocation_and_analysis(completed_project):
     root,build,env,events = completed_project
     source = build/'database'

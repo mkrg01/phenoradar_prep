@@ -12,7 +12,7 @@ builds.
 
 ## Setup
 
-Complete [installation](../../docs/running.md#installation-and-normal-execution)
+Complete [installation](../../docs/running.md)
 and run from the repository root:
 
 ```bash
@@ -58,16 +58,16 @@ After the metadata job finishes, submit a new build:
 
 The same commands detect Slurm or AGE automatically. For an independent
 capacity trial of at least 10 samples, add `--pilot-size 20` to `plan` and `submit`, then
-follow the [storage measurement instructions](../../docs/outputs.md#storage-pilot).
+follow the [storage measurement instructions](../../docs/guide/resources.md#storage-pilot).
 The shared build config adds no worker-count cap, storage reservation, or
 byte/inode ceiling. The scheduler controls allocations; storage usage is measured
-and temporary files are cleaned normally. See [storage settings](../../docs/configuration.md#intermediate-storage)
+and temporary files are cleaned normally. See [storage settings](../../docs/reference/configuration.md#intermediate-storage)
 to choose scratch or change a saved build's operational policy.
 
 Builds use `results/angiosperm_leaf_<UTC timestamp>/` and reuse compatible stages
 automatically. The command prints the exact path; `--name` sets a name manually.
 Current products are in `results/angiosperm_leaf_latest/database/`. Use an exact
-build path to pin an analysis. See [versioning and provenance](../../docs/datasets.md#saved-settings-and-previews).
+build path to pin an analysis. See [versioning and provenance](../../docs/guide/building.md#saved-settings-and-previews).
 
 ## Recording QC and retrying
 

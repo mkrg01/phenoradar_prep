@@ -35,6 +35,6 @@ saved raw metadata, see the [restart options](../README.md#choosing-where-to-res
 ## Database builds and QC
 
 Pass `--config datasets/angiosperm_root/build.yaml` to the
-[build commands](../../docs/datasets.md#build-a-reusable-database) and to
+[build commands](../../docs/guide/building.md#build-a-reusable-database) and to
 [`run_metadata.sh record`](../README.md#recording-results). Builds use
 `results/angiosperm_root_<UTC timestamp>/` and reuse compatible products.

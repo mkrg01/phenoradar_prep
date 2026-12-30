@@ -1,29 +1,28 @@
 # Documentation
 
-## Prepare a dataset
+[Install](running.md) → [Run one sample](quickstart.md) → [Analyze a cohort](guide/analysis.md) → [Use PhenoRadar](guide/phenoradar.md)
 
-1. [Install phenoradar_prep](running.md#installation-and-normal-execution).
-2. Prepare [input files](inputs.md) and edit the [configuration](configuration.md).
-3. [Build a database and run an analysis](datasets.md).
-4. Review [outputs and QC](outputs.md) and configure [PhenoRadar](phenoradar_inputs.md).
+## User guide
 
-## Choose an analysis
-
-| Task | Guide |
+| I want to… | Start here |
 | --- | --- |
-| Screen assembled sequences against Kew or OrthoDB | [Sample taxonomy screening](taxonomy_screening.md) |
-| Align mapped proteins by orthogroup | [OG alignments](alignments.md) |
-| Annotate orthogroups and summarize KO expression | [KEGG](kegg.md) |
-| Classify OG representatives with Mercator | [MapMan](mapman.md) |
-| Infer a species tree from BUSCO markers | [Phylogeny](phylogeny.md) |
-| Estimate divergence ages | [Dating](dating.md) |
-| Review tree placements against NCBI taxonomy | [Tree-based taxonomy QC](taxonomy_check.md) |
-| Identify contrasting sister-clade pairs and phylogenetic blocks | [Contrast pairs and blocks](contrast_pairs.md) |
+| Prepare samples | [Metadata](guide/building.md) · [Read sources](mintx.md) · [Curated datasets](../datasets/README.md) |
+| Use an existing database | [Copy, update or remap](guide/reuse.md) |
+| Check taxonomy before adding traits | [Sequence screening and tree QC](guide/taxonomy_qc.md) |
+| Infer trees or find trait contrasts | [Six-species example](guide/analysis.md) · [Tree files](phylogeny.md) |
+| Annotate genes or prepare extra inputs | [Functional annotation](guide/annotation.md) · [PhenoRadar inputs](guide/phenoradar.md) |
+| Remove samples | [Exclusions and subset export](guide/filtering.md) |
+| Manage a cluster run | [NIG and HGC](containers.md) · [Resources and storage](guide/resources.md) · [Troubleshooting](guide/troubleshooting.md) |
 
-## Manage data and runs
+## Methods and reporting
 
-- [Plans, status and retries](datasets.md#plans-and-progress) · [Targets and resources](running.md#targets)
-- [Reuse a database](datasets.md#reusing-completed-databases) · [Copy a database](datasets.md#copying-a-completed-build-to-another-project)
-- [Export a sample subset](species_filter.md) · [Reference data](references.md)
-- [Curated datasets and metadata updates](../datasets/README.md)
-- [Development and tests](development.md) · [Releases](releases.md)
+[Methods by stage](methods/index.md) explains the biological units, thresholds,
+algorithms and where to find the values used in a particular run.
+See [citations](reference/citations.md) for software and data sources.
+
+## Reference
+
+[Inputs](reference/inputs.md) · [Settings](reference/configuration.md) ·
+[Reference data](reference/databases.md) · [Outputs](reference/outputs.md)
+
+[Release notes](../CHANGELOG.md) · [Contributing](../CONTRIBUTING.md)

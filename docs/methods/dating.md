@@ -1,13 +1,11 @@
 # Dating species trees
 
-[Documentation](index.md) · [BUSCO phylogeny](phylogeny.md)
+[Methods](index.md) · [Species trees](phylogeny.md)
 
 [treePL](https://academic.oup.com/bioinformatics/article/28/20/2689/203074)
 fits divergence ages to a rooted, bifurcating species tree with branch lengths
 in substitutions per site. The dated tree reports branch lengths in millions
 of years (Ma).
-
-## Configuration and execution
 
 The supplied analysis config enables dating for the `all` tree. Dating
 supports `all`, `phenotyped`, or both under `phylogeny.trees` and uses the
@@ -16,14 +14,8 @@ frozen NCBI TaxIDs and taxonomy. Set `phylogeny.dating.calibration_source` to
 fossil minima, or `timetree` for [TimeTree](https://doi.org/10.1093/molbev/msac174)
 secondary calibrations. Set `phylogeny.dating.enabled: false` to skip dating.
 
-```bash
-./run_analysis.sh submit --analysis results/leaf/downstream/c4 --target phylogeny_calibrations
-./run_analysis.sh submit --analysis results/leaf/downstream/c4 --target timetree
-```
-
-Run the first target to review calibrations before fitting ages. The
-`timetree` target includes missing prerequisites. Dating also runs with
-`all` when enabled.
+Use the `phylogeny_calibrations` [target](../guide/analysis.md#targets) to
+inspect candidate calibrations before requesting `timetree`.
 
 ## Review fossil placements
 

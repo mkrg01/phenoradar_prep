@@ -1,0 +1,18 @@
+# The demo_state labels are fictional. Use your own table and column for research.
+inputs:
+  species_trait: examples/trait_analysis/traits.tsv
+trait: demo_state
+alignment:
+  enabled: false
+kegg:
+  enabled: false
+phylogeny:
+  trees: [all]
+  outgroup: Poa_supina
+  dating:
+    enabled: false
+  contrast_pairs:
+    enabled: true
+  taxonomy_check:
+    enabled: true
+    exclude_ranks: []

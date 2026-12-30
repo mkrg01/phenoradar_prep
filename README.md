@@ -1,47 +1,46 @@
 # phenoradar_prep
 
-Build cross-species RNA-seq datasets for [PhenoRadar](https://github.com/mkrg01/phenoradar).
-The workflow uses [MinTx](docs/mintx.md) to assemble transcriptomes and quantify representative groups. It stores
-orthogroup expression in a reusable database. It can then use that database
-to generate protein alignments, KEGG annotations, species trees, divergence-time
-estimates, contrasting sister-clade pairs, and phylogenetic blocks.
+Build a reusable RNA-seq database and prepare cross-species expression,
+protein alignments and phylogenetic groups for [PhenoRadar](https://github.com/mkrg01/phenoradar).
 
-## Development branch
+[Install](docs/running.md) · [Quick start](docs/quickstart.md) · [Documentation](docs/index.md) · [Cite](docs/reference/citations.md)
 
-Version 0.9.0 uses a new database schema. Start a fresh MinTx build and use a
-[matching development image](docs/running.md#installation-and-normal-execution).
-See the [PhenoRadar input changes](docs/phenoradar_inputs.md).
+## How it works
+
+A **build** assembles and quantifies each run with MinTx, checks marker
+completeness and maps proteins to OrthoDB orthogroups (OGs). An **analysis**
+selects samples from that database. You can check the tree before assigning
+traits, then use the same database for several traits.
+
+```mermaid
+flowchart LR
+    A[RNA-seq runs] --> B[MinTx and sample QC]
+    B --> C[OrthoDB mapping]
+    C --> D[(Reusable database)]
+    D --> E[OG expression and alignments]
+    D --> F[Species tree and taxonomy QC]
+    D --> G[Functional annotation]
+    F --> H[Contrast pairs and blocks]
+    I[Optional traits] --> H
+```
 
 ## Quick start
 
-Use Linux x86-64 with Conda, Apptainer or Singularity, and Slurm or AGE. Follow the
-[installation guide](docs/running.md#installation-and-normal-execution) to set
-up the environment and container. Run the commands below from the repository root.
+Use a Linux x86-64 cluster with Conda, Apptainer or Singularity, and Slurm
+or AGE. After [installation](docs/running.md), preview one public run
+from the repository root.
 
-1. Prepare [sample metadata](docs/inputs.md) and edit [config/build.yaml](config/build.yaml).
-   Set `reuse_from: null` for a first build.
-   For public angiosperm leaf data, use the [curated dataset guide](datasets/angiosperm_leaf/README.md)
-   to retrieve metadata and select candidate runs.
-2. Preview and submit the build. Review `reports/plan/plan.tsv` after `plan`.
+```bash
+./run_build.sh plan --metadata examples/minimal/metadata.tsv
+```
 
-   ```bash
-   ./run_build.sh plan
-   ./run_build.sh submit
-   ```
+Check `reports/plan/plan.tsv`. The preview submits no jobs. Follow the
+[one-run example](docs/quickstart.md) to build the database and export OG
+expression without a trait file.
 
-3. After the build completes, edit [config/analysis.yaml](config/analysis.yaml)
-   for your cohort, trait, and optional analyses. Use the exact build name
-   printed by `submit` and choose an analysis name.
+## Next steps
 
-   ```bash
-   ./run_analysis.sh plan --build results/BUILD
-   ./run_analysis.sh submit --build results/BUILD --name ANALYSIS
-   ```
-
-The reusable database is in `results/BUILD/database/`. The
-[PhenoRadar inputs](docs/phenoradar_inputs.md) are in
-`results/BUILD/downstream/ANALYSIS/`. See [status and retries](docs/datasets.md#failure-and-recovery-behavior)
-for saved runs.
-
-[Documentation](docs/index.md) · [Curated datasets](datasets/README.md) ·
-[Angiosperm leaf dataset](datasets/angiosperm_leaf/README.md)
+- [Use your own reads](docs/guide/building.md) or [select a curated dataset](datasets/README.md).
+- [Infer a tree and add traits](docs/guide/analysis.md) or [reuse a database](docs/guide/reuse.md).
+- [Review sample exclusions](docs/guide/taxonomy_qc.md) and [open results in PhenoRadar](docs/guide/phenoradar.md).
+- [Report methods and versions](docs/methods/index.md) or [check release compatibility](CHANGELOG.md).
