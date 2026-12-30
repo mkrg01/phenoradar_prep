@@ -19,4 +19,9 @@ sample metadata, orthogroup expression tables (TPM) and amino-acid alignments.
 For binary traits, the metadata records trait values, contrast pair IDs
 and phylogenetic block IDs.
 
+The workflow also supports [quality control](docs/guide/taxonomy_qc.md),
+including assembly completeness assessment, taxonomic screening against
+Kew Angiosperms353 or OrthoDB, and detection of taxonomic outliers in the
+species tree.
+
 [Install](docs/running.md) · [Quick start](docs/quickstart.md) · [Documentation](docs/index.md) · [Cite](docs/reference/citations.md)
