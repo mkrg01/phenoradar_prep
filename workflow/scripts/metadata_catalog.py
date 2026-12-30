@@ -956,6 +956,12 @@ def taxonomy_screen_command(root, cfg, args):
     busco_dataset = getattr(args, 'busco_dataset', None)
     if busco_dataset and not orthodb:
         raise ValueError('--busco-dataset requires taxonomy_screen.method: orthodb')
+    flat_dir = getattr(args, 'orthodb_data', None)
+    offline = getattr(args, 'offline', False)
+    if (flat_dir or offline) and not orthodb:
+        raise ValueError('--orthodb-data and --offline require taxonomy_screen.method: orthodb')
+    if flat_dir:
+        flat_dir = path_at(root, flat_dir)
     build_config = read_yaml(path_at(root, cfg.get('build_config', cfg['_path'])))
     build_path = path_at(root, args.build) if getattr(args, 'build', None) else None
     if build_path and build_path.name == 'build.json':
@@ -968,14 +974,18 @@ def taxonomy_screen_command(root, cfg, args):
         taxonomy = build_path / 'taxonomy.sqlite'
     else:
         taxonomy = cache / 'taxonomy.sqlite'
+        if offline and not taxonomy.is_file():
+            raise ValueError('offline screen requires a cached taxonomy snapshot or --taxonomy')
         prepare(taxonomy)
     if args.command == 'prepare-taxonomy':
         if orthodb:
             from orthodb_taxonomy import prepare as prepare_orthodb
             options = orthodb_screen_settings(root, qc, build_config, supplied=busco_dataset)
-            panel = prepare_orthodb(cache, options['busco_lineage'], taxonomy, options['busco_dataset'])
+            panel = prepare_orthodb(cache, options['busco_lineage'], taxonomy, options['busco_dataset'],
+                                    flat_dir=flat_dir, offline=offline)
             return dict(method='orthodb', cache=str(cache), taxonomy=str(taxonomy),
-                        loci=len(panel['loci']), species=panel['species'], release=panel['release'])
+                        loci=len(panel['loci']), species=panel['species'], release=panel['release'],
+                        clade=panel['clade'], reference_dir=str(Path(panel['taxonomy_assignments']['path']).parent))
         reference = KewReference(cache)
         reference.manifests()
         loci = reference.loci(workers=args.workers)
@@ -1001,6 +1011,7 @@ def taxonomy_screen_command(root, cfg, args):
             raise ValueError('--blat applies to the angiosperms353 method')
         options = orthodb_screen_settings(root, qc, build_config, build=build, database=database,
                                           supplied=busco_dataset)
+        options.update(flat_dir=flat_dir, offline=offline)
     return screen(samples, cache=cache, taxonomy=taxonomy, build=build, output=path_at(root, args.output),
                   database=database, selection_config=config, min_loci=args.min_loci,
                   registered_support=cutoff, support=legacy_cutoff,
@@ -1031,12 +1042,12 @@ def orthodb_screen_settings(root, qc, config, *, build=None, database=None, supp
         directory = path_at(root, supplied)
     else:
         candidates = []
-        if frozen and frozen['lineage'] == lineage:
-            candidates.append(Path(frozen['dataset']) / 'lineages' / lineage)
-        cache = busco.get('cache_dir', 'resources/busco')
-        if cache:
-            candidates.append(path_at(root, cache) / lineage / 'dataset/lineages' / lineage)
-        directory = next((path for path in candidates if path.is_dir()), None)
+        if frozen and frozen['lineage'] == lineage and frozen.get('source') not in (None, lineage):
+            candidates.append(path_at(root, frozen['source']))
+        if busco.get('directory') and busco.get('lineage') == lineage:
+            candidates.append(path_at(root, busco['directory']))
+        candidates.append(path_at(root, 'resources/busco') / lineage)
+        directory = next((path for path in candidates if (path / 'dataset.cfg').is_file()), None)
     return dict(busco_lineage=lineage, busco_dataset=directory,
                 translation_table=translation.get('table', 1))
 
@@ -1061,6 +1072,8 @@ def main():
             p.add_argument('--cache', help='Taxonomy and method-specific reference cache')
             p.add_argument('--taxonomy', help='Frozen ETE taxonomy SQLite database')
             p.add_argument('--busco-dataset', help='Local BUSCO lineage directory for the OrthoDB method')
+            p.add_argument('--orthodb-data', help='Import missing groups from versioned OrthoDB flat files in DIR')
+            p.add_argument('--offline', action='store_true', help='OrthoDB only: require local references and taxonomy')
             if name == 'prepare-taxonomy':
                 p.add_argument('--workers', type=int, default=4)
             else:

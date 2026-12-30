@@ -28,9 +28,11 @@ taxonomy_screen:
 
 For other eukaryotes, use `method: orthodb` and
 [`datasets/orthodb.environment.yaml`](../datasets/orthodb.environment.yaml).
-This method uses marker proteins from the build's `busco.lineage`. Set
-`taxonomy_screen.busco_lineage` to choose another lineage, or `--busco-dataset`
-to supply its local directory.
+The BUSCO lineage specifies the markers and exact OrthoDB release. The screen
+retrieves the corresponding protein groups from [OrthoDB](https://www.ezlab.org/orthodb_v12_userguide.html#fasta).
+Changing the expression mapping release (`odb.version`) does not change the screen.
+Use the build's `busco.lineage` to reuse compatible MinTx calls, or set
+`taxonomy_screen.busco_lineage` to choose another lineage.
 
 ## Run the screen
 
@@ -68,6 +70,30 @@ Without `--cluster`, batches run sequentially.
 Retry with the same output path and scientific settings to reuse completed
 batches and recovered markers. The combined report is written after all batches
 succeed.
+
+### Preparing OrthoDB references
+
+The first preparation downloads one group per marker, limited to one FASTA
+request per second. Rerun with the same cache to resume. The default cache is
+`resources/orthodb_screen`. For disconnected use, copy this cache, your BUSCO
+lineage directory and the taxonomy snapshot. Pass `--offline` to prevent downloads
+during either preparation or screening.
+
+If you already have OrthoDB flat files, import the matching release directly.
+For example, a lineage with `OrthoDB_version=12.2` in `dataset.cfg` requires
+`odb12v2_OG2genes.tab.gz` and `odb12v2_aa_fasta.gz` in the same directory.
+
+```bash
+./run_metadata.sh prepare-taxonomy --config config/build.yaml \
+  --busco-dataset /path/to/lineage --taxonomy /path/to/taxonomy.sqlite \
+  --orthodb-data /path/to/flat-files --offline
+```
+
+Use the same `--cache`, `--busco-dataset` and `--taxonomy` when screening.
+Only missing groups are imported. The flat files can stay on the preparation
+host. The reported `reference_dir` contains `reference_species.tsv` (chosen
+assemblies and marker counts) and `reference_markers.tsv` (source, counts and
+cached sequence checksum per group).
 
 ## Read the results
 
@@ -155,9 +181,11 @@ same sequence searches.
 
 ### OrthoDB/BUSCO
 
-For each reference species, the screen retains the assembly with the most
-single-copy BUSCO markers. Query markers come from compatible BUSCO tables, or
-from BUSCO runs on proteins translated from the saved CDS. Each marker compares
+For each OrthoDB group, only assemblies with one member contribute a sequence.
+Identical proteins from different species are retained. Within the lineage the
+screen selects one assembly per NCBI species, preferring the most single-copy
+markers. Query markers come from compatible MinTx or BUSCO tables, or from
+BUSCO runs on proteins translated from the saved CDS. Each marker compares
 amino-acid identity over at least 50 shared residues and 70% of the query.
 Ties cast no vote. Assessment considers genus, family, and order.
 

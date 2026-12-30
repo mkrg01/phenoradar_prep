@@ -37,8 +37,11 @@ def batches(plan):
 
 def tool_versions(method='angiosperms353'):
     executable = 'busco' if method == 'orthodb' else 'captus'
-    return {name: subprocess.check_output(command, text=True, env=numerical_environment()).strip() for name, command in
-            [(executable, [executable, '--version']), ('mmseqs', ['mmseqs', 'version'])]}
+    commands = {'mmseqs': ['mmseqs', 'version']}
+    if method != 'orthodb' or shutil.which(executable):
+        commands[executable] = [executable, '--version']
+    return {name: subprocess.check_output(command, text=True, env=numerical_environment()).strip()
+            for name, command in commands.items()}
 
 
 def recover(samples, path, plan, work, log_dir, threads, ram, blat):
@@ -199,7 +202,9 @@ def finalize(output, plan):
                        selection_config=plan['selection_config'], taxonomy=plan['taxonomy'], tools=plan['tools'],
                        reference=dict(release=plan['reference'].get('release', RELEASE),
                                       url=plan['reference'].get('url', BASE_URL),
-                                      files=reference + plan['reference'].get('busco_files', [])), settings=settings,
+                                      files=reference + plan['reference'].get('busco_files', []),
+                                      **{k: plan['reference'][k] for k in ('clade', 'species') if k in plan['reference']}),
+                       settings=settings,
                        samples={row['run']: dict(taxid=str(row['taxid']), cds=row['cds'],
                                 excluded_accessions=row['exclude_accessions'], source_runs=row['source_runs'],
                                 **{key: row[key] for key in ('busco', 'busco_lineage') if key in row})
@@ -209,7 +214,7 @@ def finalize(output, plan):
 
 
 def prepare_plan(output, samples, cache, taxonomy, build, database, selection_config,
-                 root, settings, only_loci, blat, busco_dataset=None):
+                 root, settings, only_loci, blat, busco_dataset=None, flat_dir=None, offline=False):
     protein = settings.get('method') == 'orthodb'
     sample_rows, seen = [], set()
     for row in samples:
@@ -229,7 +234,8 @@ def prepare_plan(output, samples, cache, taxonomy, build, database, selection_co
     implementation = ['angiosperms353.py', 'angiosperms353_reference.py', 'taxonomy_screen_jobs.py']
     if protein:
         from orthodb_taxonomy import prepare as prepare_orthodb
-        reference = prepare_orthodb(cache, settings['busco_lineage'], taxonomy, busco_dataset)
+        reference = prepare_orthodb(cache, settings['busco_lineage'], taxonomy, busco_dataset,
+                                    only_loci=only_loci, flat_dir=flat_dir, offline=offline)
         if only_loci is not None and (not only_loci or only_loci - reference['loci'].keys()):
             raise ValueError('validation loci must be a nonempty subset of the OrthoDB reference')
         directory = Path(reference['busco_dataset'])
@@ -237,7 +243,7 @@ def prepare_plan(output, samples, cache, taxonomy, build, database, selection_co
         lengths = directory / 'lengths_cutoff'
         if lengths.is_file():
             reference['busco_files'].append(record(lengths))
-        implementation.extend(['orthodb_taxonomy.py', 'busco_phylogeny.py'])
+        implementation.extend(['orthodb_taxonomy.py', 'orthodb_markers.py', 'busco_phylogeny.py'])
         tools = tool_versions('orthodb')
     else:
         executable = shutil.which(blat or 'blat')
@@ -360,7 +366,7 @@ def submit(output, plan, missing, execution, job, ram, storage):
 def screen(samples, *, cache, taxonomy, output, build=None, database=None, selection_config=None, min_loci=50,
            registered_support=None, support=None, threads=None, ram=None, omit_same_species=False, only_loci=None,
            blat=None, batch_size=DEFAULT_TAXONOMY_BATCH_SIZE, root=None, config=None, cluster=False,
-           busco_lineage=None, busco_dataset=None, translation_table=1):
+           busco_lineage=None, busco_dataset=None, translation_table=1, flat_dir=None, offline=False):
     os.environ.update(numerical_environment())
     try:
         import matplotlib  # noqa: F401
@@ -395,7 +401,7 @@ def screen(samples, *, cache, taxonomy, output, build=None, database=None, selec
                         restricted_loci=only_loci is not None)
     with locked(output / '.screen.lock'):
         plan = prepare_plan(output, samples, cache, taxonomy, build, database, selection_config,
-                            root, settings, only_loci, blat, **({'busco_dataset': busco_dataset} if busco_lineage else {}))
+                            root, settings, only_loci, blat, busco_dataset=busco_dataset, flat_dir=flat_dir, offline=offline)
         pending = [(index, rows) for index, rows in batches(plan) if batch_result(output, index, rows, plan) is None]
         if (output / 'screen.json').is_file():
             return finalize(output, plan)

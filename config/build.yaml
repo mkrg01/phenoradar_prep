@@ -17,7 +17,7 @@ taxonomy:
   database: null  # Optional existing SQLite snapshot for eligibility and mapping.
 taxonomy_screen:
   enabled: true  # Allow the separate taxonomy screen and review commands.
-  method: angiosperms353  # Or orthodb for a BUSCO-lineage reference.
+  method: angiosperms353  # Or orthodb for full OrthoDB groups matching the BUSCO lineage.
   batch_size: 24  # Maximum samples per taxonomy screen job.
   max_registered_support: 0.10  # Flag registered support strictly below this fraction.
 odb:

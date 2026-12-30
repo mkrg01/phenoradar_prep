@@ -1,28 +1,25 @@
-"""Build a taxonomy reference from the OrthoDB proteins shipped by BUSCO."""
-from collections import defaultdict
+"""Select a species panel from full OrthoDB groups for a BUSCO marker catalogue."""
+from collections import Counter, defaultdict
 from contextlib import closing
-from itertools import groupby
 import json
 from pathlib import Path
 import re
-import sqlite3
+import shutil
 import subprocess
 import tempfile
 
 from angiosperms353_reference import RANKS, fasta
 from busco_phylogeny import COORDINATES, busco_table
-from common import atomic_writer, write_json
+from common import write_json, write_tsv
 from dataset_assets import SAFE, digest, locked, record, verify
+from orthodb_markers import MARKER, api_url, marker_files
 from taxonomy_check import Taxonomy
 
-BUSCO_URL = 'https://busco-data.ezlab.org/v5/data/lineages/'
-MARKER = re.compile(r'[0-9]+at[0-9]+')
-GENE = re.compile(r'([1-9][0-9]*_[0-9]+):[0-9a-fA-F]+')
 PROTEIN_ALPHABET = 'ACDEFGHIKLMNPQRSTVWY'
 MIN_RESIDUES = 50
 
 
-def lineage_directory(cache, lineage, supplied=None):
+def lineage_directory(cache, lineage, supplied=None, *, offline=False):
     if not isinstance(lineage, str) or not SAFE.fullmatch(lineage):
         raise ValueError('the OrthoDB screen requires a BUSCO lineage dataset name')
     if supplied is not None:
@@ -31,6 +28,8 @@ def lineage_directory(cache, lineage, supplied=None):
     target = cache / 'lineages' / lineage
     with locked(cache / (lineage + '.lock')):
         if not target.is_dir():
+            if offline:
+                raise ValueError(f'offline screen requires a cached BUSCO catalogue or --busco-dataset for {lineage}')
             with tempfile.TemporaryDirectory(prefix='.busco-', dir=cache) as temporary:
                 subprocess.run(['busco', '--download_path', temporary, '--download', lineage], check=True)
                 downloaded = Path(temporary) / 'lineages' / lineage
@@ -46,91 +45,94 @@ def dataset_metadata(directory, lineage):
     if metadata.get('name') != lineage or metadata.get('domain') != 'eukaryota':
         raise ValueError(f'expected a eukaryotic BUSCO dataset named {lineage}: {directory}')
     release = metadata.get('OrthoDB_version')
-    if not release or not re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', release):
-        raise ValueError(f'BUSCO dataset does not specify an OrthoDB release: {directory}')
-    markers = sorted({line.split()[0] for line in (directory / 'scores_cutoff').read_text().splitlines() if line.strip()})
-    if (not markers or any(not MARKER.fullmatch(marker) for marker in markers)
+    if not release or not re.fullmatch(r'[0-9]+\.[0-9]+', release):
+        raise ValueError(f'BUSCO dataset must identify the exact OrthoDB release (major.minor): {directory}')
+    markers = sorted(line.split()[0] for line in (directory / 'scores_cutoff').read_text().splitlines() if line.strip())
+    if (not markers or len(set(markers)) != len(markers) or any(not MARKER.fullmatch(marker) for marker in markers)
             or str(len(markers)) != metadata.get('number_of_BUSCOs')):
         raise ValueError(f'invalid BUSCO marker catalogue: {directory}')
-    return release, markers
+    levels = {MARKER.fullmatch(marker)[1] for marker in markers}
+    if len(levels) != 1:
+        raise ValueError(f'expected one OrthoDB level in {directory}')
+    clade = metadata.get('ncbi_taxid') or levels.pop()
+    if not re.fullmatch('[1-9][0-9]*', clade):
+        raise ValueError(f'invalid BUSCO clade taxid: {clade}')
+    return release, int(clade), markers
 
 
-def build_panel(source, markers, taxonomy_path, output):
-    assignments = {}
-    markers = set(markers)
+def build_panel(files, stats, clade, taxonomy_path, output):
+    # A cached group contains at most one protein per assembly. Select a single
+    # assembly per species across the whole panel, retaining identical homologs.
+    organisms = {}
+    counts = Counter()
+    for marker, entry in files.items():
+        members = [header.split(':')[0] for header, _ in fasta(verify(entry))]
+        organisms[marker] = members
+        counts.update(members)
     taxonomy = Taxonomy(taxonomy_path)
-
-    def proteins():
-        for header, sequence in fasta(source):
-            marker, _, gene = header.split()[0].partition('_')
-            match = GENE.fullmatch(gene)
-            if marker not in markers or match is None or not sequence:
-                raise ValueError(f'invalid reference protein header or sequence: {header}')
-            organism = match[1]
-            if organism not in assignments:
-                lineage = taxonomy.lineage(int(organism.split('_')[0]))
-                species = lineage.get('species')
-                assignments[organism] = (dict(species=species[0], name=species[1],
-                                             ranks=[lineage.get(rank, (None,))[0] for rank in RANKS])
-                                         if species else None)
-            if assignments[organism]:
-                yield marker, organism, gene, sequence
-
-    with closing(taxonomy.db), tempfile.TemporaryDirectory(prefix='orthodb-panel-') as temp:
-        with closing(sqlite3.connect(Path(temp) / 'panel.sqlite')) as db:
-            db.execute('PRAGMA journal_mode=OFF')
-            db.execute('CREATE TABLE proteins (marker TEXT, organism TEXT, gene TEXT, sequence TEXT)')
-            db.executemany('INSERT INTO proteins VALUES (?, ?, ?, ?)', proteins())
-            db.execute('CREATE INDEX protein_groups ON proteins (marker, organism)')
-            db.execute('''CREATE TABLE single_copy AS
-                SELECT min(rowid) AS protein, organism FROM proteins GROUP BY marker, organism HAVING count(*) = 1''')
-            representatives = defaultdict(list)
-            for organism, count in db.execute('SELECT organism, count(*) FROM single_copy GROUP BY organism'):
-                species = assignments[organism]['species']
-                representatives[species].append((-count, int(organism.split('_')[0]) != species, organism))
-            selected = sorted(min(candidates)[2] for candidates in representatives.values())
-            db.execute('CREATE TABLE selected (organism TEXT PRIMARY KEY)')
-            db.executemany('INSERT INTO selected VALUES (?)', ((name,) for name in selected))
-            rows = db.execute('''SELECT p.marker, p.gene, p.sequence FROM single_copy s
-                JOIN selected a ON a.organism = s.organism JOIN proteins p ON p.rowid = s.protein
-                ORDER BY p.marker, p.gene''')
-            loci = []
-            for marker, hits in groupby(rows, key=lambda row: row[0]):
-                with atomic_writer(output / f'{marker}.faa.gz') as handle:
-                    for _, gene, sequence in hits:
-                        handle.write(f'>{gene}\n{sequence}\n')
-                loci.append(marker)
-    if not loci:
-        raise ValueError('no OrthoDB marker proteins resolved to species in the taxonomy snapshot')
-    write_json(output / 'taxonomy.json', {name: assignments[name] for name in selected}, compact=True)
-    return loci, len(selected)
+    candidates = defaultdict(list)
+    assignments = {}
+    with closing(taxonomy.db):
+        scope = str(taxonomy.canonical(clade))
+        for organism, count in counts.items():
+            taxid = int(organism.split('_')[0])
+            node = taxonomy.node(taxid)
+            if not node or scope not in node[3].split(','):
+                continue
+            lineage = taxonomy.lineage(taxid)
+            if 'species' not in lineage:
+                continue
+            species, name = lineage['species']
+            candidates[species].append((-count, taxid != species, organism))
+            assignments[organism] = dict(species=species, name=name,
+                                          ranks=[lineage.get(rank, (None,))[0] for rank in RANKS])
+    selected = sorted(min(options)[2] for options in candidates.values())
+    if not selected:
+        raise ValueError(f'no OrthoDB single-copy proteins resolved in clade {clade} in the taxonomy snapshot')
+    chosen = {name: assignments[name] for name in selected}
+    write_json(output / 'taxonomy.json', chosen, compact=True)
+    write_tsv(output / 'reference_species.tsv', ['organism', 'species_taxid', 'name', 'markers'],
+              [dict(organism=org, species_taxid=row['species'], name=row['name'], markers=counts[org])
+               for org, row in chosen.items()])
+    rows = [dict(info, selected_species=sum(org in chosen for org in organisms[marker]))
+            for marker, info in stats.items()]
+    write_tsv(output / 'reference_markers.tsv',
+              ['marker', 'members', 'single_copy', 'selected_species', 'source', 'sha256'], rows)
+    return dict(loci=[r['marker'] for r in rows if r['selected_species']], species=len(selected))
 
 
-def prepare(cache, lineage, taxonomy_path, supplied=None):
-    directory = lineage_directory(cache, lineage, supplied)
-    release, markers = dataset_metadata(directory, lineage)
-    sources = [record(directory / name) for name in ('dataset.cfg', 'scores_cutoff', 'refseq_db.faa.gz')]
-    key = digest([1, record(taxonomy_path)['sha256'], *(entry['sha256'] for entry in sources)])
-    root = Path(cache).resolve() / 'orthodb' / lineage
+def prepare(cache, lineage, taxonomy_path, supplied=None, *, flat_dir=None, offline=False, only_loci=None):
+    directory = lineage_directory(cache, lineage, supplied, offline=offline)
+    release, clade, markers = dataset_metadata(directory, lineage)
+    if only_loci is not None and (not only_loci or set(only_loci) - set(markers)):
+        raise ValueError('validation loci must be a nonempty subset of the OrthoDB marker catalogue')
+    wanted = markers if only_loci is None else sorted(only_loci)
+    sources = [record(directory / name) for name in ('dataset.cfg', 'scores_cutoff')]
+    files, stats = marker_files(cache, release, clade, wanted, flat_dir=flat_dir, offline=offline)
+    key = digest([2, record(taxonomy_path)['sha256'], [entry['sha256'] for entry in sources], stats])
+    root = Path(cache).resolve() / 'orthodb' / 'panels' / lineage
     output = root / key
     with locked(root / (key + '.lock')):
         if not output.exists():
             with tempfile.TemporaryDirectory(prefix='.reference-', dir=root) as temp:
                 staging = Path(temp) / 'reference'
                 staging.mkdir()
-                loci, species = build_panel(verify(sources[-1]), markers, taxonomy_path, staging)
-                write_json(staging / 'panel.json', dict(loci=loci, species=species))
+                panel = build_panel(files, stats, clade, taxonomy_path, staging)
+                write_json(staging / 'panel.json', panel)
                 staging.rename(output)
     panel = json.loads((output / 'panel.json').read_text())
-    return dict(release=release, url=BUSCO_URL, busco_dataset=str(directory), markers=markers,
-                species=panel['species'], manifests=[*sources, record(output / 'panel.json')],
+    manifests = [record(output / name) for name in ('panel.json', 'reference_species.tsv', 'reference_markers.tsv')]
+    return dict(release=release, clade=clade, url=api_url(release), busco_dataset=str(directory), markers=markers,
+                species=panel['species'], manifests=[*sources, *manifests],
                 taxonomy_assignments=record(output / 'taxonomy.json'),
-                loci={locus: record(output / f'{locus}.faa.gz') for locus in panel['loci']})
+                loci={locus: files[locus] for locus in panel['loci']})
 
 
 def reference_rows(path, locus, assignments):
     for header, sequence in fasta(path):
         organism = header.split(':', 1)[0]
+        if organism not in assignments:
+            continue
         entry = assignments[organism]
         yield entry['name'], 'OrthoDB', header, entry['ranks'], sequence, entry['species'], organism
 
@@ -151,6 +153,8 @@ def recover(sample, reference, lineage, table, work, log_dir, threads, only_loci
         if markers == observed:
             complete = hits
     if complete is None:
+        if not shutil.which('busco'):
+            raise ValueError(f"{sample['run']}: install BUSCO or supply matching MinTx markers for {lineage}")
         proteins = work / f"{sample['run']}.faa"
         with proteins.open('w') as handle:
             for header, sequence in fasta(cds):
