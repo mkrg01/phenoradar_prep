@@ -128,6 +128,9 @@ def prepare(root, name, config, build=None):
         if cfg['inputs'].get('rooting_guide'):
             shutil.copy2(absolute(root, cfg['inputs']['rooting_guide']), inputs / 'rooting_guide.nwk')
             resolved['phylogeny']['rooting_guide'] = str(target / 'input/rooting_guide.nwk')
+        if resolved['phylogeny']['taxonomy_check']['enabled'] and 'all' in resolved['phylogeny']['trees']:
+            from analysis_reports import write_qc_history
+            write_qc_history(inputs / 'qc_history.tsv', completed, report)
         # One frozen selection combines the user list and explicit exclusions.
         (inputs / 'species_list.txt').write_text(''.join(s + '\n' for s in requested))
         resolved['selection']['species_list'] = True

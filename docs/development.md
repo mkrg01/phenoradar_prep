@@ -25,7 +25,7 @@ Tool-dependent tests skip when executables are unavailable; `-ra` lists the reas
 | --- | --- |
 | Core and KEGG | Snakemake, seqkit (`SNAKEMAKE_BIN`, `SEQKIT_BIN`); ODB/KofamScan use test substitutes |
 | Alignments, phylogeny, dating | `FAMSA_BIN`, `TRIMAL_BIN`, `VERYFASTTREE_BIN`, `ASTRAL_BIN` |
-| Taxonomy check | R/MonoPhy from `workflow/envs/monophy.yaml` |
+| Taxonomy check | Python and ETE from `workflow/envs/analysis.yaml` |
 | Fossil placement | Pinned NWKIT and AngioCal from `workflow/envs/dating.yaml` |
 
 Rooting, representative/pair selection, fossil placement, and TimeTree calibration

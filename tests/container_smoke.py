@@ -138,7 +138,7 @@ def dating(work):
         assert len(read_tsv(secondary / "calibrations.tsv")) == 2
 
 
-def monophy(work):
+def analysis(work):
     from common import read_tsv, write_json, write_tsv
     from taxonomy_check import check
     names = ["A_one", "A_query", "A_three", "A_two", "B_five", "B_four",
@@ -168,11 +168,10 @@ def monophy(work):
     write_json(qc, {"outgroup": "Outgroup", "species": len(names)})
     output = work / "check"
     result = check(tree, qc, samples, taxonomy, output, {"ranks": ["family"]})
-    assert result["method"] == "MonoPhy" and result["engine"]["version"] == "1.3.2"
+    assert result["method"] == "nearest_split_isolated" and result["excluded_samples"] == 1
     assert {(r["species"], r["role"], r["focal_taxon"]) for r in read_tsv(output / "candidates.tsv")} == {
-        ("A_query", "outlier", "FamilyA"), ("A_query", "intruder", "FamilyB")}
-    assert (output / "ranks/family/tree.pdf").stat().st_size > 1000
-    assert (output / "ranks/family/tree.svg").stat().st_size > 1000
+        ("A_query", "outlier", "FamilyA")}
+    assert not (output / "ranks").exists()
 
 
 def phylogeny(work):
@@ -198,18 +197,18 @@ def check_environment(name):
     assert Path(sys.prefix) == Path(manifest["environments"][name]), sys.prefix
     imports = {"alignment": ["alignment_selection"],
                "analysis": ["pandas", "ete4", "matplotlib"], "dating": ["nwkit", "ete4"],
-               "monophy": ["ete4"], "phylogeny": ["Bio", "ete4", "numpy", "cdskit"]}
+               "phylogeny": ["Bio", "ete4", "numpy", "cdskit"]}
     commands = {"alignment": ["famsa", "trimal"], "kofam": ["exec_annotation", "hmmsearch"],
                 "odb": ["ODB-mapper"], "seqkit": ["seqkit"],
                 "phylogeny": ["famsa", "trimal", "VeryFastTree"],
-                "dating": ["treePL"], "monophy": ["Rscript"]}
+                "dating": ["treePL"]}
     for module in imports.get(name, []):
         importlib.import_module(module)
     for command in commands.get(name, []):
         assert shutil.which(command), f"Missing {command} in {name}"
     with tempfile.TemporaryDirectory(prefix=f"phenoradar-{name}-") as temporary:
         work = Path(temporary)
-        if name in {"dating", "monophy", "phylogeny"}:
+        if name in {"dating", "analysis", "phylogeny"}:
             globals()[name](work)
         elif name == "seqkit":
             result = subprocess.run(["seqkit", "translate"], input=">test\nATGAAATAA\n",

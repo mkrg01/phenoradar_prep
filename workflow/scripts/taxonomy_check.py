@@ -1,28 +1,25 @@
 #!/usr/bin/env python3
-"""Run MonoPhy on an existing species tree and link its review flags to runs."""
+"""Screen unrooted species-tree splits against a frozen taxonomy."""
 import argparse
-from collections import Counter, defaultdict
+from collections import defaultdict
 from functools import lru_cache
 import json
 import math
-import os
 from pathlib import Path
-
-from phylogeny_outgroup import outgroup_ids, validate_root
-import shutil
 import sqlite3
-import subprocess
 import tempfile
 
+import taxonomy_splits
 from common import file_record, now, read_tsv, write_json, write_tsv
+from phylogeny_outgroup import outgroup_ids, validate_root
+from sample_identity import species_id
 
 DEFAULTS = {"enabled": False, "ranks": ["family", "subfamily", "tribe", "subtribe", "genus"],
-            "outlierlevel": 0.5, "collapse_monophyletic": True}
+            "exclude_ranks": ["family"], "plots": False}
 RANKS = set("domain superkingdom kingdom subkingdom superphylum phylum subphylum superclass class subclass "
             "infraclass superorder order suborder infraorder parvorder superfamily family subfamily "
             "supertribe tribe subtribe genus subgenus section subsection series subseries species subspecies "
             "varietas forma".split())
-MONOPHY_VERSION = "1.3.2"
 
 
 def validate_settings(settings):
@@ -36,12 +33,15 @@ def validate_settings(settings):
     if (not isinstance(ranks, list) or not ranks or
             any(not isinstance(r, str) or r not in RANKS for r in ranks) or len(set(ranks)) != len(ranks)):
         raise ValueError("taxonomy_check.ranks must be a nonempty list of unique named NCBI ranks")
-    for key in ["enabled", "collapse_monophyletic"]:
+    for key in ["enabled", "plots"]:
         if type(result[key]) is not bool:
             raise ValueError(f"taxonomy_check.{key} must be true or false")
-    threshold = result["outlierlevel"]
-    if type(threshold) not in (int, float) or not math.isfinite(threshold) or not 0 < threshold <= 1:
-        raise ValueError("taxonomy_check.outlierlevel must be a number in (0, 1]")
+    if "exclude_ranks" not in settings and "family" not in ranks:
+        result["exclude_ranks"] = []
+    exclude = result["exclude_ranks"]
+    if (not isinstance(exclude, list) or any(r not in ranks for r in exclude)
+            or len(set(exclude)) != len(exclude)):
+        raise ValueError("taxonomy_check.exclude_ranks must be a unique subset of ranks")
     return result
 
 
@@ -118,9 +118,47 @@ def parse_tree(text, allowed, exact=False):
     return tree
 
 
-
-EVENT_FIELDS = ["candidate_id", "species", "scientific_name", "run_ids", "rank", "role",
-                "registered_taxid", "registered_taxon", "focal_taxid", "focal_taxon", "plot"]
+def plot_rank(tree, labels, events, protected, path):
+    """A compact cladogram in source tip order. Branch depth is topological."""
+    from matplotlib.figure import Figure
+    from matplotlib.collections import LineCollection
+    from matplotlib.lines import Line2D
+    candidates = {e["species"] for e in events}
+    grouped = {n for g in protected for n in g["protected_tips"].split(";")}
+    colors = {"Candidate": "#bd392c", "Protected": "#087b82", "Other": "#85929d", "Missing": "#dddde0"}
+    fig = Figure(figsize=(11, min(60, max(5, len(labels) * 0.18))))
+    ax = fig.subplots()
+    depth, pos, lines = {}, {}, []
+    for node in tree.traverse("preorder"):
+        depth[node] = 0 if node.is_root else depth[node.up] + 1
+    order = list(tree.leaves())
+    for i, tip in enumerate(order):
+        pos[tip] = -i
+    for node in tree.traverse("postorder"):
+        if not node.is_leaf:
+            y = [pos[c] for c in node.children]
+            pos[node] = (min(y) + max(y)) / 2
+            lines.append([(depth[node], min(y)), (depth[node], max(y))])
+        if not node.is_root:
+            lines.append([(depth[node.up], pos[node]), (depth[node], pos[node])])
+    ax.add_collection(LineCollection(lines, colors="#adb6c2", linewidths=0.45))
+    tip_color = []
+    for tip in order:
+        name = tip.name
+        kind = ("Candidate" if name in candidates else "Protected" if name in grouped else
+                "Other" if name in labels else "Missing")
+        if kind in ("Candidate", "Protected") or len(order) <= 100:
+            ax.annotate(name, (depth[tip], pos[tip]), xytext=(4, 0), textcoords="offset points",
+                        va="center", color=colors[kind], fontsize=7)
+        tip_color.append(colors[kind])
+    ax.scatter([depth[t] for t in order], [pos[t] for t in order], c=tip_color, s=6, linewidths=0)
+    ax.legend(handles=[Line2D([], [], marker="o", linestyle="", color=color, label=k)
+                       for k, color in colors.items()], ncol=4, loc="lower left", bbox_to_anchor=(0, 1))
+    ax.set_axis_off()
+    ax.set_title(path.name, loc="right")
+    path.mkdir(parents=True)
+    for ext in ("pdf", "svg"):
+        fig.savefig(path / ("tree." + ext), bbox_inches="tight")
 
 
 def check(tree, tree_qc, samples, taxonomy, outdir, settings=None):
@@ -151,19 +189,7 @@ def check(tree, tree_qc, samples, taxonomy, outdir, settings=None):
     finally:
         tax.db.close()
     ranks = settings["ranks"]
-    taxonomy_rows, lookup = [], {}
-    for name in names:
-        row = {"tip": name}
-        for rank in ranks:
-            value = taxa[name].get(rank)
-            label = f"{value[1]} [{value[0]}]" if value else ""
-            row[rank] = label
-            if value:
-                lookup[(rank, label)] = value
-        taxonomy_rows.append(row)
-    rscript = shutil.which("Rscript")
-    if not rscript:
-        raise RuntimeError("Rscript not found; activate workflow/envs/monophy.yaml and run its post-deploy script")
+    ids = {n: species_id(row) for n, row in species.items()}
     runs = defaultdict(list)
     for row in rows:
         runs[row["species"]].append(row["run"])
@@ -171,58 +197,60 @@ def check(tree, tree_qc, samples, taxonomy, outdir, settings=None):
     with tempfile.TemporaryDirectory(prefix=".taxonomy-check-", dir=out.parent) as tmp:
         stage = Path(tmp) / "report"
         stage.mkdir()
-        write_tsv(stage / "taxonomy.tsv", ["tip", *ranks], taxonomy_rows)
-        request = dict(tree=str(inputs["tree"]),
-                       outgroup=outgroup, outdir=str(stage), settings=settings, version=MONOPHY_VERSION,
-                       scientific_names={name: row["scientific_name"] for name, row in species.items()})
-        request_path = Path(tmp) / "request.json"
-        write_json(request_path, request)
-        script = Path(__file__).with_suffix(".R")
-        environment = {**os.environ, "OMP_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1",
-                       "MKL_NUM_THREADS": "1", "R_LIBS_USER": "NULL", "R_LIBS": "NULL",
-                       "TZ": os.environ.get("TZ") or "UTC"}
-        subprocess.run([rscript, "--vanilla", str(script), str(request_path)], check=True, env=environment)
-        events = read_tsv(stage / "events.tsv")
-        candidates, by_species = [], defaultdict(list)
-        for event in events:
-            name, rank, cid = event["species"], event["rank"], event["candidate_id"]
-            expected = taxa[name][rank]
-            focal = lookup[(rank, event["focal_taxon"])]
-            candidates.append(dict(candidate_id=cid, species=name, scientific_name=species[name]["scientific_name"],
-                run_ids=";".join(sorted(runs[name])), rank=rank, role=event["role"],
-                registered_taxid=expected[0], registered_taxon=expected[1], focal_taxid=focal[0], focal_taxon=focal[1],
-                plot=f"ranks/{rank}/tree.pdf"))
-            by_species[name].append(cid)
-        write_tsv(stage / "candidates.tsv", EVENT_FIELDS, candidates)
-        rank_rows = read_tsv(stage / "rank_status.tsv")
-        by_rank = defaultdict(list)
-        for row in rank_rows:
-            by_rank[row["species"]].append(row)
-        sample_report = []
+        write_tsv(stage / "taxonomy.tsv", ["tip", *ranks], (
+            {"tip": n, **{r: f"{v[1]} [{v[0]}]" for r, v in taxa[n].items() if r in ranks}} for n in names))
+        reports, candidates, protected, rank_rows = [], [], [], []
+        flags, shields = defaultdict(list), defaultdict(list)
+        for rank in ranks:
+            labels = {n: taxa[n][rank] for n in names if rank in taxa[n]}
+            groups, events, saved = taxonomy_splits.assess(source, rank, labels, ids)
+            reports.extend(groups)
+            protected.extend(saved)
+            for group in saved:
+                for n in group["protected_tips"].split(";"):
+                    shields[n].append(rank)
+            for event in events:
+                n = event["species"]
+                candidates.append(dict(event, candidate_id=f"candidate_{len(candidates)+1:06d}",
+                                       scientific_name=species[n]["scientific_name"],
+                                       run_ids=";".join(sorted(runs[n])),
+                                       exclude_at_rank=rank in settings["exclude_ranks"]))
+                if rank not in flags[n]:
+                    flags[n].append(rank)
+            statuses = {g["focal_taxid"]: g["status"] for g in groups}
+            for n in names:
+                status = ("missing" if n not in labels else "candidate" if rank in flags[n]
+                          else "protected" if rank in shields[n] else statuses[labels[n][0]])
+                rank_rows.append(dict(species=n, rank=rank, status=status))
+            if settings["plots"]:
+                plot_rank(source, labels, events, saved, stage / "ranks" / rank)
+        write_tsv(stage / "taxon_results.tsv", [
+            "rank", "focal_taxid", "focal_taxon", "tips", "species_count", "status", "distance",
+            "tied_splits", "min_matching_species", "min_matching_tips", "min_jaccard",
+            "common_mismatches", "protected", "candidates"], reports)
+        write_tsv(stage / "candidates.tsv", [
+            "candidate_id", "species", "scientific_name", "run_ids", "rank", "role", "registered_taxid",
+            "registered_taxon", "focal_taxid", "focal_taxon", "distance", "min_matching_species",
+            "tied_splits", "exclude_at_rank"], candidates)
+        write_tsv(stage / "protected_groups.tsv", [
+            "rank", "registered_taxid", "registered_taxon", "species_count", "members",
+            "protected_tips", "focal_taxids"], protected)
+        write_tsv(stage / "rank_status.tsv", ["species", "rank", "status"], rank_rows)
+        decisions = []
         for row in rows:
-            name = row["species"]
-            statuses = {r["status"] for r in by_rank[name]}
-            status = ("review_flag" if by_species[name] else "non_monophyletic_group" if "non_monophyletic" in statuses
-                      else "no_flag" if "monophyletic" in statuses else "not_assessable")
-            sample_report.append({**row, "status": status, "candidate_ids": ";".join(by_species[name])})
-        write_tsv(stage / "samples.tsv", list(sample_report[0]), sample_report)
-        engine = json.loads((stage / "engine.json").read_text())
-        summary = dict(report_type="taxonomy_check", schema_version=2, method="MonoPhy", created_at=now(),
-            report_only=True, settings=settings, species=len(names), runs=len(rows),
-            outgroup=outgroup, candidate_species=len({c["species"] for c in candidates}), candidate_events=len(candidates),
-            rank_status_counts=dict(Counter(r["status"] for r in rank_rows)), engine=engine, inputs=records,
-            code={"python": file_record(__file__), "R": file_record(script),
-                  "common": file_record(Path(__file__).with_name("common.py"))},
-            limitations=[
-                "MonoPhy reports taxonomy/tree discordance, not confirmed misidentification or corrected identities.",
-                "An event is relative to its focal group; the same tip can be both an intruder and an outlier.",
-                "Other species labels are not independently authenticated; grouped mislabels can implicate correct tips.",
-                "Missing-rank tips are omitted separately at each rank; see rank_status and per-rank trees.",
-                "One-tip groups cannot be assessed for their own monophyly, but can intrude other groups.",
-                "The existing species-tree root is checked against the recorded outgroup.",
-                "Monophyly depends on rooting and resolution; no branch-support cutoff or mislabel probability is used.",
-                "All runs associated with a per-species CDS set are listed; a flag cannot localize an erroneous run.",
-                "Plots are cladograms with registered-taxonomy tip colors; only unflagged monophyletic groups may be collapsed."])
+            n = row["species"]
+            triggers = [r for r in flags[n] if r in settings["exclude_ranks"]]
+            decisions.append(dict(row, candidate_ranks=";".join(flags[n]), protected_ranks=";".join(shields[n]),
+                                  exclusion_ranks=";".join(triggers), decision="exclude" if triggers else "retain"))
+        excluded = [r for r in decisions if r["decision"] == "exclude"]
+        write_tsv(stage / "samples.tsv", list(decisions[0]), decisions)
+        write_tsv(stage / "excluded_samples.tsv", list(decisions[0]), excluded)
+        summary = dict(report_type="taxonomy_check", schema_version=3, method="nearest_split_isolated",
+                       created_at=now(), settings=settings, min_matching_species=taxonomy_splits.MIN_MATCH,
+                       species=len(names), runs=len(rows), outgroup=outgroup, protected_groups=len(protected),
+                       candidate_species=sum(bool(flags[n]) for n in names), candidate_events=len(candidates),
+                       excluded_samples=len({r["species"] for r in excluded}), inputs=records,
+                       code=[file_record(__file__), file_record(taxonomy_splits.__file__)])
         write_json(stage / "summary.json", summary)
         # Replace only a previously owned report, with rollback on publication failure.
         backup = Path(tmp) / "previous"
@@ -234,7 +262,7 @@ def check(tree, tree_qc, samples, taxonomy, outdir, settings=None):
             if backup.exists():
                 backup.rename(out)
             raise
-    print(json.dumps({"method": "MonoPhy", "candidate_species": summary["candidate_species"], "output": str(out)}), flush=True)
+    print(json.dumps({"method": summary["method"], "candidate_species": summary["candidate_species"], "output": str(out)}), flush=True)
     return summary
 
 

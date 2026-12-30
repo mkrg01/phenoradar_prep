@@ -44,3 +44,48 @@ def print_plan(rows, config, build, config_path, directory):
         print('Phylogeny trees: ' + ', '.join(phylogeny['trees']))
     print(f'Details: {Path(directory) / "plan.tsv"}')
     print(f'Excluded: {Path(directory) / "excluded.tsv"}')
+
+
+def write_qc_history(path, completed, plan):
+    """Keep earlier exclusions in the audit even when their sequences are absent."""
+    from common import read_tsv
+    from dataset_assets import verify
+    from sample_identity import species_id
+
+    files = {Path(e['path']): e for e in completed['files']}
+    root = Path(completed['input'])
+
+    def table(relative):
+        entry = files.get(root / relative)
+        return {r['run']: r for r in read_tsv(verify(entry))} if entry else {}
+
+    screen = table('provenance/taxonomy_summary.tsv') if completed.get('taxonomy_filter') else {}
+    source = table('source_metadata.tsv') if completed.get('excluded_runs') else {}
+    completeness = table('qc/completeness.tsv')
+    rows = []
+
+    def add(name, run, reason, row, counts):
+        vote = screen.get(run, {})
+        fraction = ((counts['busco_cds_single'] + counts['busco_cds_duplicated']) /
+                    counts['busco_cds_total']) if counts else None
+        if fraction is None and completeness.get(run, {}).get('complete'):
+            fraction = float(completeness[run]['complete'])
+        rows.append(dict(species=name, run=run, scientific_name=row.get('scientific_name', ''),
+                         species_id=species_id(row) if row.get('scientific_name') else '',
+                         busco_percent='' if fraction is None else 100 * fraction,
+                         reason=reason, sequence_screen=vote.get('status', ''),
+                         screen_rank=vote.get('rank', ''), comparable_loci=vote.get('comparable_loci', ''),
+                         registered_support=vote.get('registered_support', '')))
+
+    for decision in plan:
+        name = decision['species']
+        product = completed['products'][name]
+        add(name, product['row']['run'], decision['reason'], product['row'], product['counts'])
+    for excluded in completed.get('excluded_runs', []):
+        name, run = excluded['species'], excluded['run']
+        item = completed.get('screened', {}).get(name, {})
+        add(name, run, excluded['reason'], item.get('row') or source.get(run, {}),
+            item.get('products', {}).get('busco', {}).get('counts'))
+    if len({r['run'] for r in rows}) != len(rows):
+        raise ValueError('duplicate run in build selection history')
+    write_tsv(path, list(rows[0]), rows)

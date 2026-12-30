@@ -157,7 +157,7 @@ The option also works with `--dry-run`.
 | `phylogeny` | Infer trees selected by `phylogeny.trees` |
 | `phylogeny_calibrations` | Trees and [AngioCal or TimeTree calibrations](dating.md), without dating |
 | `timetree` | [treePL dating](dating.md) |
-| `taxonomy_check` | [MonoPhy review](taxonomy_check.md) |
+| `taxonomy_check` | [Tree-based taxonomy QC](taxonomy_check.md) |
 | `contrast_pairs` | [Trait pairs](contrast_pairs.md) on selected trees |
 
 Dating, taxonomy checks, and contrast pairs require their enabled flag even
@@ -288,10 +288,11 @@ and print a diagnostic; they do not change the worker's accounting result.
 
 Use `./run_analysis.sh submit --analysis PATH --target review` to prepare expression,
 proteins, orthogroup mappings and the configured BUSCO phylogenies, dating and
-monophyly check. Review candidates and decide which samples to exclude. This
-stage omits all-OG alignment, KEGG, and MapMan annotation.
+[tree QC](taxonomy_check.md). With the default all-sample check, family-level
+candidates are pruned before expression and dating. Review omits all-OG
+alignment, KEGG, and MapMan annotation.
 
-If exclusions are required, export the retained cohort using `filter_species`
+For additional exclusions, export the retained cohort using `filter_species`
 (see [species filtering](species_filter.md)). When filtering an analysis that
 already has OG alignments or KEGG results, the direct export command accepts
 `--defer-derived` to omit these products. With no exclusions, use the original

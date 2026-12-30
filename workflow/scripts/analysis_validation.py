@@ -71,7 +71,7 @@ def discover(source, exclusions=()):
         files.update(existing_product(source / p) for p in present)
         return status == "ready"
 
-    folder("metadata")
+    folder("metadata", recursive=True)
     include("run.json")
     if branch("sequence_expression", [SEQUENCE_EXPRESSION]):
         include(SEQUENCE_EXPRESSION)
@@ -172,6 +172,7 @@ def discover(source, exclusions=()):
                             for directory in ["markers", "alignments", "alignments/raw", "gene_trees"]:
                                 for suffix in [".faa", ".nwk", ".json", ".columns.tsv"]:
                                     include(f"{relative}/{directory}/{og}{suffix}")
+            folder(f"{relative}/before_taxonomy", recursive=True)
             rooting_marker = ("anchor.json" if (source / relative / "rooting/anchor.json").is_file()
                               else "outgroup.json")
             for directory, marker in [("selection", "selection.json"), ("plan", "provenance.json"),
@@ -338,6 +339,30 @@ def check_dependencies(pipeline, target='all'):
         tree_validator()
 
 
+def validate_tree_selection(source, runs):
+    """Check both sides of the cohort boundary before publishing final results."""
+    directory = source / "phylogeny/all/taxonomy_check"
+    audit = read_tsv(source / "metadata/sample_qc.tsv")
+    assessed = read_tsv(directory / "samples.tsv")
+    before = read_tsv(source / "metadata/before_taxonomy/samples.tsv")
+    removed = read_tsv(directory / "excluded_samples.tsv")
+
+    def mapping(rows):
+        return {r["run"]: r["species"] for r in rows}
+
+    if (any(len(mapping(rows)) != len(rows) for rows in (audit, assessed, before, removed))
+            or mapping(before) != mapping(assessed)
+            or mapping(r for r in audit if r["selected"] == "True") != runs
+            or mapping(r for r in assessed if r["decision"] == "retain") != runs
+            or mapping(removed) != mapping(r for r in assessed if r["decision"] == "exclude")
+            or len(before) != len(runs) + len(removed)):
+        raise ValueError("tree QC records disagree with the final sample manifest")
+    tree_qc = json.loads((directory.parent / "species_tree.json").read_text())["taxonomy_qc"]
+    if (set(tree_qc["excluded"]) != set(mapping(removed).values()) or tree_qc["reestimated"]
+            or tree_qc["source_tree"]["sha256"] != sha256(directory.parent / "before_taxonomy/species_tree.nwk")):
+        raise ValueError("tree QC and pruning provenance disagree")
+
+
 def validate_tree(path, species, subset=False):
     Tree = tree_validator()
     text = path.read_text().strip()
@@ -391,6 +416,8 @@ def validate(source, exclusions=(), trait="C4"):
             raise ValueError("completed input checksum mismatch: " + path)
     _, samples, by_species, runs = manifest(source / "metadata/samples.tsv")
     species = set(by_species)
+    if not filtered and (source / "metadata/sample_qc.tsv").is_file():
+        validate_tree_selection(source, runs)
     if filtered and species != set(filtered["retained_species"]):
         raise ValueError("filtered samples differ from recorded retained species")
     if filtered and {r["run"]: r["species"] for r in samples} != inventory["original_runs"]:

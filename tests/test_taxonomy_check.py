@@ -1,4 +1,4 @@
-"""Real MonoPhy integration: native roles, missing ranks and species-tree reuse."""
+"""Unrooted split screening, cohort selection and pruning."""
 import json
 import os
 from pathlib import Path
@@ -17,11 +17,6 @@ ROOT = Path(__file__).resolve().parents[1]
 NAMES = ["A_one", "A_query", "A_three", "A_two", "B_five", "B_four", "B_one", "B_three", "B_two", "Outgroup"]
 WRONG = "(Outgroup:1,(((A_one:1,A_two:1):1,A_three:1):1,((B_one:1,A_query:1):1,((B_two:1,B_three:1):1,(B_four:1,B_five:1):1):1):1):1);"
 RIGHT = "(Outgroup:1,(((A_one:1,A_two:1):1,(A_three:1,A_query:1):1):1,((B_one:1,B_two:1):1,(B_three:1,(B_four:1,B_five:1):1):1):1):1);"
-
-
-def require_monophy():
-    if not shutil.which("Rscript"):
-        pytest.skip("Rscript with real MonoPhy 1.3.2 required")
 
 
 @pytest.fixture
@@ -56,81 +51,49 @@ def check_inputs(tmp_path):
 
 
 def run_check(inputs, out, **settings):
-    require_monophy()
     return check(**inputs, outdir=out, settings={"ranks": ["family"], **settings})
 
 
-def test_native_roles_run_linkage_and_report_replacement(check_inputs, tmp_path):
+def test_roles_and_report_replacement(check_inputs, tmp_path):
     before = {k: sha256(v) for k, v in check_inputs.items()}
     out = tmp_path / "check"
-    out.mkdir()
-    write_json(out / "summary.json", {"report_type": "taxonomy_check", "schema_version": 2})
-    (out / "ranks/genus").mkdir(parents=True)
-    (out / "ranks/genus/tree.svg").write_text("previous rank plot")
-    result = run_check(check_inputs, out, ranks=["family", "subfamily", "species", "order"])
-    assert result["report_type"] == "taxonomy_check"
-    assert result["method"] == "MonoPhy" and result["engine"]["version"] == "1.3.2"
-    assert result["candidate_species"] == 1
-    candidates = read_tsv(out / "candidates.tsv")
-    assert {(r["species"], r["role"], r["focal_taxon"]) for r in candidates} == {
-        ("A_query", "outlier", "FamilyA"), ("A_query", "intruder", "FamilyB")}
-    assert all(r["run_ids"] == "SRR2;SRR99" for r in candidates)
-    assert not (out / "ranks/genus").exists()
-    flagged = [r["run"] for r in read_tsv(out / "samples.tsv") if r["status"] == "review_flag"]
-    assert flagged == ["SRR2", "SRR99"]
-    rank_states = read_tsv(out / "rank_status.tsv")
-    assert {r["status"] for r in rank_states if r["rank"] == "subfamily"} == {"missing_taxonomy_rank"}
-    assert {r["status"] for r in rank_states if r["rank"] == "species"} == {"monotypic"}
-    # Keep both roles, although native TipStates gives Intruder priority.
-    assert next(r for r in rank_states if r["rank"] == "family" and r["species"] == "A_query")["outlier"] == "TRUE"
-    assert (out / "ranks/family/monophy.rds").stat().st_size > 0
-    for rank in ["family", "subfamily", "species", "order"]:
-        assert (out / f"ranks/{rank}/tree.pdf").stat().st_size > 1000
-        assert (out / f"ranks/{rank}/tree.svg").stat().st_size > 1000
-    assert {k: sha256(v) for k, v in check_inputs.items()} == before
-    assert set(result["inputs"]) == {"tree", "tree_qc", "samples", "taxonomy"}
-    # Verify the stored native object agrees with a fresh direct MonoPhy call.
-    code = '''suppressPackageStartupMessages(library(MonoPhy)); a<-commandArgs(TRUE);
-    t<-ape::read.tree(a[1]); d<-read.delim(a[2],check.names=FALSE);
-    native<-AssessMonophyly(t,taxonomy=d[,c("tip","family")],outliercheck=TRUE,outlierlevel=0.5);
-    stopifnot(identical(native,readRDS(a[3])))'''
-    subprocess.run([shutil.which("Rscript"), "--vanilla", "-e", code, str(check_inputs["tree"]),
-                    str(out / "taxonomy.tsv"), str(out / "ranks/family/monophy.rds")], check=True)
-    # Changing settings affects native roles, not an old reference-count filter.
-    run_check(check_inputs, out, outlierlevel=0.4)
-    assert len(read_tsv(out / "candidates.tsv")) > 2
-    check_inputs["tree"].write_text(RIGHT + "\n")
-    result = run_check(check_inputs, out)
-    assert result["candidate_species"] == 0 and read_tsv(out / "candidates.tsv") == []
-    assert not (out / "ranks/subfamily").exists()
+    result = run_check(check_inputs, out, plots=True)
+    assert result["candidate_species"] == result["excluded_samples"] == 1
+    assert result["method"] == "nearest_split_isolated"
+    assert {(r["species"], r["role"], r["focal_taxon"], r["run_ids"])
+            for r in read_tsv(out / "candidates.tsv")} == {
+        ("A_query", "outlier", "FamilyA", "SRR2;SRR99")}
+    # Family B ties between losing B_one and gaining A_query.
+    b = next(r for r in read_tsv(out / "taxon_results.tsv") if r["focal_taxon"] == "FamilyB")
+    assert (b["tied_splits"], b["common_mismatches"]) == ("2", "0")
+    assert len(read_tsv(out / "excluded_samples.tsv")) == 2
+    assert (out / "ranks/family/tree.pdf").stat().st_size > 1000
+    assert (out / "ranks/family/tree.svg").stat().st_size > 1000
+    run_check(check_inputs, out, exclude_ranks=[])
+    assert not read_tsv(out / "excluded_samples.tsv")
+    assert not (out / "ranks").exists()
+    assert before == {k: sha256(v) for k, v in check_inputs.items()}
+    check_inputs["tree"].write_text(RIGHT)
+    assert run_check(check_inputs, out)["candidate_species"] == 0
 
 
-def test_missing_rank_is_not_an_intruder_and_all_flags_stay_in_plot(check_inputs, tmp_path):
+def test_missing_rank_is_not_an_intruder(check_inputs, tmp_path):
     with sqlite3.connect(check_inputs["taxonomy"]) as db:
         db.execute("UPDATE species SET track='101,5,1' WHERE taxid=101")
     out = tmp_path / "check"
-    summary = run_check(check_inputs, out)
-    assert summary["candidate_species"] == 0
-    status = next(r for r in read_tsv(out / "rank_status.tsv") if r["species"] == "A_query")
-    assert status["status"] == "missing_taxonomy_rank"
-    tree = parse_tree((out / "ranks/family/assessment_tree.nwk").read_text(), NAMES)
-    assert "A_query" not in set(tree.leaf_names())
-    plots = read_tsv(out / "plot_members.tsv")
-    assert len(plots) == len(NAMES) and next(r for r in plots if r["species"] == "A_query")["color"] == "#777777"
+    assert run_check(check_inputs, out)["candidate_species"] == 0
+    assert next(r for r in read_tsv(out / "rank_status.tsv") if r["species"] == "A_query")["status"] == "missing"
 
 
-def test_grouped_intruders_are_detected_by_monophy(check_inputs, tmp_path):
-    # Two A tips travel together; this was excluded by the retired single-intruder rule.
-    text = WRONG.replace("(A_one:1,A_two:1):1,A_three:1", "A_one:1,A_two:1")
-    text = text.replace("A_query:1", "(A_query:1,A_three:1):1")
-    check_inputs["tree"].write_text(text)
+def test_grouped_intruders_are_recorded_but_not_excluded(check_inputs, tmp_path):
+    check_inputs["tree"].write_text(
+        "(Outgroup:1,((A_one:1,A_two:1):1,(((B_one:1,B_two:1):1,(B_three:1,(A_query:1,A_three:1):1):1):1,"
+        "(B_four:1,B_five:1):1):1):1);")
     out = tmp_path / "check"
     run_check(check_inputs, out)
-    b_intruders = {r["species"] for r in read_tsv(out / "candidates.tsv")
-                   if r["focal_taxon"] == "FamilyB" and r["role"] == "intruder"}
-    assert b_intruders == {"A_query", "A_three"}
-    shown = read_tsv(out / "plot_members.tsv")
-    assert all(r["species"] == r["display_tip"] for r in shown if r["symbol"] != "none")
+    saved = read_tsv(out / "protected_groups.tsv")
+    assert [g["members"] for g in saved] == ["A_query;A_three"]
+    assert not read_tsv(out / "excluded_samples.tsv")
 
 
 def test_rank_with_one_annotated_tip_is_reported_without_native_assessment(check_inputs, tmp_path):
@@ -141,10 +104,8 @@ def test_rank_with_one_annotated_tip_is_reported_without_native_assessment(check
     summary = run_check(check_inputs, out, ranks=["subfamily"])
     assert summary["candidate_species"] == 0
     groups = read_tsv(out / "taxon_results.tsv")
-    assert len(groups) == 1 and groups[0]["monophyly"] == "Monotypic"
-    assert (out / "ranks/subfamily/not_assessed.txt").exists()
-    assert not (out / "ranks/subfamily/monophy.rds").exists()
-    assert {r["status"] for r in read_tsv(out / "samples.tsv")} == {"not_assessable"}
+    assert len(groups) == 1 and groups[0]["status"] == "no_comparison"
+    assert not read_tsv(out / "excluded_samples.tsv")
 
 
 def test_failed_validation_preserves_report(check_inputs, tmp_path):
@@ -188,21 +149,35 @@ def test_invalid_tree_inputs(text):
 @pytest.mark.parametrize("settings", [{"min_reference_species": 2}, {"max_plot_species": 24}, {"mem_gb": 8},
     {"ranks": ["family", "family"]}, {"enabled": "false"}, {"outlierlevel": 1.1},
     {"outlierlevel": True}, {"outlierlevel": float("nan")}, {"ranks": ["no rank"]},
-    {"collapse_monophyletic": "true"}, {"exclude_species": ["A_query"]}, None, []])
+    {"exclude_ranks": ["family", "family"]}, {"exclude_ranks": ["order"]}, {"plots": 1}, {"exclude_species": ["A_query"]}, None, []])
 def test_invalid_or_obsolete_settings(settings):
     with pytest.raises(ValueError):
         validate_settings(settings)
 
 
+def qc_workflow(project, includes):
+    """Keep tree inference external so the tests require no reference downloads."""
+    wrapper = project / "workflow/CheckSnakefile"
+    for name in ["scripts", "rules", "envs"]:
+        (wrapper.parent / name).symlink_to(ROOT / "workflow" / name, target_is_directory=True)
+    wrapper.write_text("\n".join(
+        line for line in (ROOT / "workflow/Snakefile").read_text().splitlines()
+        if not line.startswith("include:") or any(f'"rules/{name}.smk"' in line for name in includes)
+    ) + "\n")
+    return wrapper
+
+
 def test_snakemake_reuses_species_tree_without_gene_inputs(check_inputs, workflow_project, command_environment):
-    require_monophy()
     snakemake = os.environ.get("SNAKEMAKE_BIN") or shutil.which("snakemake")
     if not snakemake:
         pytest.skip("Snakemake required")
     project = workflow_project
-    metadata = project / "results/test/metadata"
+    metadata = project / "results/test/metadata/before_taxonomy"
     metadata.mkdir(parents=True)
     shutil.copyfile(check_inputs["samples"], metadata / "samples.tsv")
+    inputs = [dict(r, selected=True, busco_percent=95) for r in read_tsv(metadata / "samples.tsv")]
+    write_tsv(metadata / "metadata_all.tsv", list(inputs[0]), inputs)
+    write_json(metadata / "selection.json", {})
     taxdir = project / "resources/taxonomy"
     taxdir.mkdir(parents=True)
     shutil.copyfile(check_inputs["taxonomy"], taxdir / "taxa.sqlite")
@@ -210,7 +185,10 @@ def test_snakemake_reuses_species_tree_without_gene_inputs(check_inputs, workflo
     (project / "results/test/run.json").write_text("{}\n")
     for branch in ["phylogeny/all", "phylogeny/phenotyped"]:
         folder = project / "results/test" / branch
-        folder.mkdir(parents=True)
+        if branch == "phylogeny/all":
+            folder = folder / "before_taxonomy"
+            write_json(folder / "rooting/outgroup.json", {"outgroup": ["Outgroup"]})
+        folder.mkdir(parents=True, exist_ok=True)
         for key in ["tree", "tree_qc"]:
             dest = folder / check_inputs[key].name
             shutil.copyfile(check_inputs[key], dest)
@@ -223,12 +201,7 @@ def test_snakemake_reuses_species_tree_without_gene_inputs(check_inputs, workflo
     override = project / "override.yaml"
     cfg = {"run_name": "test", "phylogeny": {"trees": ["all"], "taxonomy_check": {"enabled": True, "ranks": ["family"]}}}
     environment = command_environment({"python": sys.executable})
-    wrapper = project / "workflow/CheckSnakefile"
-    wrapper.parent.mkdir(exist_ok=True)
-    for name in ["scripts", "rules", "envs"]:
-        (wrapper.parent / name).symlink_to(ROOT / "workflow" / name, target_is_directory=True)
-    wrapper.write_text("\n".join(line for line in (ROOT / "workflow/Snakefile").read_text().splitlines()
-                                 if not line.startswith("include:") or '"rules/taxonomy_check.smk"' in line) + "\n")
+    wrapper = qc_workflow(project, ["taxonomy_check"])
     argv = [snakemake, "--snakefile", str(wrapper), "--configfile", str(override), "--cores", "1", "--"]
     def run():
         override.write_text(yaml.safe_dump(cfg))
@@ -241,9 +214,15 @@ def test_snakemake_reuses_species_tree_without_gene_inputs(check_inputs, workflo
     assert json.loads((full/"summary.json").read_text())["candidate_species"] == 1
     assert not phenotyped.exists()
     assert "Nothing to be done" in run()
-    cfg["phylogeny"]["taxonomy_check"]["outlierlevel"] = 0.4
+    final = parse_tree((full.parent / "species_tree.nwk").read_text(), NAMES)
+    assert set(final.leaf_names()) == set(NAMES) - {"A_query"}
+    assert {r["species"] for r in read_tsv(metadata.parent / "samples.tsv")} == set(final.leaf_names())
+    assert len(read_tsv(metadata.parent / "sample_qc.tsv")) == len(inputs)
+    cfg["phylogeny"]["taxonomy_check"]["exclude_ranks"] = []
     run()
-    assert json.loads((full/"summary.json").read_text())["candidate_species"] > 1
+    assert json.loads((full/"summary.json").read_text())["excluded_samples"] == 0
+    assert (full.parent / "species_tree.nwk").read_text() == WRONG + "\n"
+    assert read_tsv(metadata.parent / "samples.tsv") == read_tsv(metadata / "samples.tsv")
     full_times = {p: p.stat().st_mtime_ns for p in full.rglob("*") if p.is_file()}
     cfg["phylogeny"]["trees"] = ["phenotyped"]
     run()
@@ -252,3 +231,162 @@ def test_snakemake_reuses_species_tree_without_gene_inputs(check_inputs, workflo
     assert {p: (sha256(p), p.stat().st_mtime_ns) for p in originals} == before
     assert not list((project / "results").rglob("gene_trees.nwk"))
     assert not (project / "results/test/phylogeny/representatives").exists()
+
+
+def test_replicates_do_not_meet_species_minima():
+    from ete4 import Tree
+    from taxonomy_splits import assess
+
+    tree = Tree("(((A,B),C),((D,(E,F)),(G,(H,I))));", parser=1)
+    names = list(tree.leaf_names())
+    tags = {n: (1, "X") if n in "ABCE" else (2, "Y") for n in names}
+    species = {n: n for n in names}
+    groups, events, _ = assess(tree, "family", tags, species)
+    assert any(r["species"] == "E" and r["role"] == "outlier" for r in events)
+    species["B"] = "A"
+    groups, events, _ = assess(tree, "family", tags, species)
+    assert groups[0]["min_matching_species"] == 2
+    assert not any(r["role"] == "outlier" for r in events)
+
+    tree = Tree("(O,((A,B),(((C,D),(E,(F,G))),(H,I))));", parser=1)
+    tags = {n: (1, "X") if n in "ABFG" else (2, "Y") for n in names}
+    tags["O"], species["O"] = (3, "Z"), "O"
+    assert assess(tree, "family", tags, species)[2][0]["members"] == "F;G"
+    species["G"] = "F"
+    _, events, protected = assess(tree, "family", tags, species)
+    assert not protected
+    assert {r["species"] for r in events} == {"F", "G"}
+
+
+def test_root_invariance_and_no_jaccard_filter():
+    from ete4 import Tree
+    from taxonomy_splits import assess
+
+    tree = Tree(WRONG, parser=1)
+    labels = {n: (n[0], n[0]) for n in NAMES}
+    ids = {n: n for n in NAMES}
+    original = assess(tree, "family", labels, ids)
+    tree.set_outgroup(tree["B_four"])
+    assert assess(tree, "family", labels, ids) == original
+    # A low Jaccard score alone cannot veto a unique closest split.
+    tree = Tree("((((a,b),c),x),((d,(y,z)),(e,(p,q))),(f,(u,v)));", parser=1)
+    tips = list(tree.leaf_names())
+    labels = {n: (1, "X") if n in "abcdef" else (2, "Y") for n in tips}
+    groups, events, _ = assess(tree, "family", labels, {n: n for n in tips})
+    assert groups[0]["min_jaccard"] == 0.5
+    assert {r["species"] for r in events if r["focal_taxid"] == 1} == {"d", "e", "f"}
+
+
+def test_pruning_lost_root_does_not_invent_an_outgroup(check_inputs, tmp_path):
+    from taxonomy_cohort import publish_tree
+    from phylogeny_outgroup import root_on_outgroup
+    from ete4 import Tree
+
+    tree = Tree(WRONG, parser=1)
+    root_on_outgroup(tree, ["A_query"])
+    check_inputs["tree"].write_text(tree.write(parser=1))
+    source = check_inputs["tree"].parent
+    write_json(check_inputs["tree_qc"], {"species": len(NAMES), "outgroup": ["A_query"]})
+    write_json(source / "rooting/outgroup.json", {"outgroup": ["A_query"]})
+    out = tmp_path / "report"
+    run_check(check_inputs, out)
+    final = tmp_path / "cohort"
+    publish_tree(source, out, final)
+    qc = json.loads((final / "species_tree.json").read_text())
+    assert qc["outgroup"] == [] and qc["taxonomy_qc"]["requires_root_review"]
+    assert not qc["taxonomy_qc"]["reestimated"]
+    retained = Tree((final / "species_tree.nwk").read_text().strip(), parser=1)
+    assert set(retained.leaf_names()) == set(NAMES) - {"A_query"}
+
+
+def test_audit_keeps_previous_exclusions_without_traits(check_inputs, tmp_path):
+    from taxonomy_cohort import select
+    from analysis_reports import write_qc_history
+    from dataset_assets import record
+
+    source = check_inputs["samples"].parent
+    samples = read_tsv(check_inputs["samples"])[:-1]
+    write_tsv(source / "samples.tsv", list(samples[0]), samples)
+    pre = [dict(r, selected=True, busco_percent=95) for r in samples]
+    write_tsv(source / "metadata_all.tsv", list(pre[0]), pre)
+    write_json(source / "selection.json", {})
+    screen = source / "provenance/taxonomy_summary.tsv"
+    write_tsv(screen, ["run", "status", "rank", "comparable_loci", "registered_support"],
+              [dict(run="K1", status="discordant", rank="genus", comparable_loci=100, registered_support=0.03)])
+    history = tmp_path / "history.tsv"
+    counts = dict(busco_cds_single=95, busco_cds_duplicated=0, busco_cds_total=100)
+    data = dict(products={r["species"]: dict(row=r, counts=counts) for r in samples}, input=str(source),
+                taxonomy_filter=True, files=[record(screen)], excluded_runs=[
+                    dict(species="Low", run="M1", reason="below_completeness_threshold"),
+                    dict(species="Kew", run="K1", reason="angiosperms353_discordant")])
+    write_qc_history(history, data, [dict(species=r["species"], reason="") for r in samples])
+    report = tmp_path / "report"
+    run_check(check_inputs, report)
+    out = tmp_path / "metadata"
+    select(source, report, out, history)
+    results = {r["run"]: r for r in read_tsv(out / "sample_qc.tsv")}
+    assert results["M1"]["tree_qc"] == results["K1"]["tree_qc"] == "not_tested"
+    assert results["K1"]["registered_support"] == "0.03"
+    assert results["SRR2"]["reason"] == "tree_family"
+    assert len(read_tsv(out / "samples.tsv")) == 9
+    assert [int(r["retained_runs"]) for r in read_tsv(out / "qc_summary.tsv")] == [11, 10, 10, 9]
+
+
+def test_workflow_builds_trait_free_metadata_from_retained_tips(
+        check_inputs, workflow_project, command_environment):
+    """Run the real checkpoints with a fixed tree instead of scheduling inference."""
+    import gzip
+    snakemake = os.environ.get("SNAKEMAKE_BIN") or shutil.which("snakemake")
+    if not snakemake:
+        pytest.skip("Snakemake required")
+    project = workflow_project
+    source = project / "input"
+    out = project / "results/test"
+    raw = out / "phylogeny/all/before_taxonomy"
+    write_json(raw / "rooting/outgroup.json", {"outgroup": ["Outgroup"]})
+    for k in ["tree", "tree_qc"]:
+        shutil.copyfile(check_inputs[k], raw / check_inputs[k].name)
+    db = project / "resources/taxonomy/taxa.sqlite"
+    db.parent.mkdir(parents=True)
+    shutil.copyfile(check_inputs["taxonomy"], db)
+    with sqlite3.connect(db) as connection:
+        connection.executescript("CREATE TABLE stats (version INTEGER); INSERT INTO stats VALUES (2);")
+    rows = read_tsv(check_inputs["samples"])[:-1]
+    counts = []
+    (source / "cds").mkdir(parents=True)
+    for row in rows:
+        key = row.pop("species")
+        run = row["run"]
+        with gzip.open(source / "cds" / f"{key}_longestCDS.fa.gz", "wt") as handle:
+            handle.write(f">{key}_g1\nATGAAATAA\n")
+        write_tsv(source / "quant" / key / run / f"{run}_abundance.tsv",
+                  ["target_id", "tpm"], [dict(target_id=f"{key}_g1", tpm=1)])
+        counts.append(dict(Species=row["scientific_name"], busco_cds_single=6, busco_cds_duplicated=0,
+                           busco_cds_fragmented=0, busco_cds_missing=4, busco_cds_total=10))
+    write_tsv(source / "metadata.tsv", list(rows[0]), rows)
+    write_tsv(source / "busco/summary.tsv", list(counts[0]), counts)
+    config = project / "config.yaml"
+    config.write_text(yaml.safe_dump(dict(run_name="test", phylogeny=dict(
+        trees=["all"], taxonomy_check=dict(enabled=True)))))
+    wrapper = qc_workflow(project, ["taxonomy_check", "metadata", "odb"])
+    cmd = [snakemake, "--snakefile", str(wrapper), "--configfile", str(config),
+           "--cores", "2", "--", "taxonomy_check", "results/test/metadata/species_metadata.tsv"]
+    tools = {"python": sys.executable}
+    if shutil.which("seqkit"):
+        tools["seqkit"] = shutil.which("seqkit")
+        cmd.append("proteins")
+    process = subprocess.run(cmd, cwd=project, env=command_environment(tools),
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    assert process.returncode == 0, process.stdout + "\n".join(
+        p.read_text() for p in (project / "logs").rglob("*.log"))
+    rows = read_tsv(out / "metadata/species_metadata.tsv")
+    assert {r["species"] for r in rows} == set(NAMES) - {"A_query"}
+    assert all(not r["C4"] for r in rows)
+    if "seqkit" in tools:
+        assert {p.name.removesuffix("_protein.fa.gz") for p in (out / "proteins").glob("*_protein.fa.gz")} == (
+            set(NAMES) - {"A_query"})
+    from analysis_validation import validate_tree_selection
+    final_runs = {r["run"]: r["species"] for r in read_tsv(out / "metadata/samples.tsv")}
+    validate_tree_selection(out, final_runs)
+    with pytest.raises(ValueError, match="tree QC records"):
+        validate_tree_selection(out, {**final_runs, "SRR2": "A_query"})

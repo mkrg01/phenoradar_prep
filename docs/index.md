@@ -17,7 +17,7 @@
 | Classify OG representatives with Mercator | [MapMan](mapman.md) |
 | Infer a species tree from BUSCO markers | [Phylogeny](phylogeny.md) |
 | Estimate divergence ages | [Dating](dating.md) |
-| Review tree placements against NCBI taxonomy | [Taxonomic monophyly](taxonomy_check.md) |
+| Review tree placements against NCBI taxonomy | [Tree-based taxonomy QC](taxonomy_check.md) |
 | Identify contrasting sister-clade pairs and phylogenetic blocks | [Contrast pairs and blocks](contrast_pairs.md) |
 
 ## Manage data and runs

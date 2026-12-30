@@ -126,6 +126,9 @@ CONTRAST_BRANCH_PATTERN = ("|".join(re.escape(f"{branch}/contrast") for branch i
 GUIDE_BRANCH_PATTERN = "|".join(re.escape(f"{branch}/rooting") for branch in PHYLO_BRANCHES.values())
 # All inference runs use the same rules, environments and settings.
 PHYLO_RUN = f"{OUT}/{{phylo_branch}}"
+ALL_TREE_QC = TAXONOMY_CHECK["enabled"] and "all" in PHY["trees"]
+INFERENCE_META = f"{META}/before_taxonomy" if ALL_TREE_QC else META
+ROOTED_RUN = f"{PHYLO_RUN}/before_taxonomy" if ALL_TREE_QC else PHYLO_RUN
 wildcard_constraints:
     phylo_branch=PHYLO_BRANCH_PATTERN
 CONTRAST = f"{REPRESENTATIVES}/contrast"
@@ -173,6 +176,9 @@ def contrast_targets(wc):
 PHYLO_FINAL = phylogeny_targets([
     "species_tree.nwk", "species_tree.json", "gene_trees.nwk", "gene_trees.json", "species_coverage.tsv"])
 TAXONOMY_CHECK_FINAL = phylogeny_targets(["taxonomy_check"])
+if ALL_TREE_QC:
+    TAXONOMY_CHECK_FINAL += [f"{META}/sample_qc.tsv", f"{META}/qc_summary.tsv"]
+    TAXONOMY_CHECK_FINAL += phylogeny_targets(["species_tree.nwk", "species_tree.json"])
 PHYLO_DATED = phylogeny_targets([f"dating/{name}" for name in [
     "species_tree.dated.nwk", "node_ages.tsv", "provenance.json", "species_tree.dated.pdf",
     "species_tree.dated.svg", "species_tree.dated.png", "species_tree.dated.tips.tsv"]])
@@ -194,19 +200,24 @@ def report_phylogeny_plan():
 from sample_table import sample_table
 
 
+def final_samples():
+    selection = checkpoints.select_qc_metadata if ALL_TREE_QC else checkpoints.select_metadata
+    return selection.get().output.samples
+
+
 def sample_rows(wildcards):
-    return sample_table(checkpoints.select_metadata.get().output.samples)[0]
+    return sample_table(final_samples())[0]
 
 
 def species_row(wildcards):
-    rows = sample_table(checkpoints.select_metadata.get().output.samples)[1].get(wildcards.species, [])
+    rows = sample_table(final_samples())[1].get(wildcards.species, [])
     if not rows:
         raise WorkflowError(f"species not selected: {wildcards.species}")
     return rows[0]
 
 
 def run_row(wildcards):
-    rows = sample_table(checkpoints.select_metadata.get().output.samples)[2].get(wildcards.run, [])
+    rows = sample_table(final_samples())[2].get(wildcards.run, [])
     if len(rows) != 1:
         raise WorkflowError(f"run not uniquely selected: {wildcards.run}")
     return rows[0]

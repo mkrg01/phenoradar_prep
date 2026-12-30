@@ -127,6 +127,7 @@ def test_screened_products_survive_portable_publication(dataset_project, fake_od
     assert read_tsv(root / 'export.tsv') == table
     assert set(db["screened"]) == {"Gamma_plant_G1"}
     assert len(db["products"]) == 2
+    check_taxonomy_filter_after_completeness(root, build / "database")
     from build_reports import progress, read_context, verify_progress
     report = progress(build, read_context(build))
     verify_progress(build, report)
@@ -149,3 +150,32 @@ def test_screened_products_survive_portable_publication(dataset_project, fake_od
     assert len(read_tsv(dataset.materialize(second) / "metadata.tsv")) == 3
     assert [r['read_format'] for r in read_tsv(second / 'qc/completeness.tsv')] == [
         'SRA_Full', 'SRA_Lite', 'SRA_Lite']
+
+def check_taxonomy_filter_after_completeness(root, source):
+    from angiosperms353 import database_panel
+    from analysis_reports import write_qc_history
+    from common import write_tsv, write_json
+    from dataset_assets import record
+    from taxonomy_screen_filter import filter_database
+
+    rows, manifest = database_panel(source)
+    evidence = root / "evidence"
+    write_tsv(evidence / "summary.tsv", ["run", "status"], [
+        dict(run=row["run"], status="discordant" if row["run"] == "A1" else "no_discordance") for row in rows])
+    write_tsv(evidence / "excluded.tsv", ["accession", "reason"], [dict(accession="A1", reason="discordant")])
+    screen = evidence / "screen.json"
+    write_json(screen, dict(kind="angiosperms353_qc", schema_version=3, database_manifest=manifest,
+                           settings=dict(restricted_loci=False, omit_same_species=False, min_loci=50,
+                                         max_registered_support="0.1"),
+                           summary=record(evidence / "summary.tsv"), exclusion_candidates=record(evidence / "excluded.tsv"),
+                           samples={r["run"]: dict(taxid=str(r["taxid"]), cds=r["cds"]) for r in rows}))
+    output = root / "filtered_database"
+    filter_database(source, screen, output)
+    filtered = load_complete(output)
+    assert set(filtered["screened"]) == {"Gamma_plant_G1"}
+    assert set(filtered["products"]) == {"Beta_sp-X_B1"}
+    write_qc_history(root / "history.tsv", filtered, [dict(species="Beta_sp-X_B1", reason="")])
+    history = {r["run"]: r for r in read_tsv(root / "history.tsv")}
+    assert history["G1"]["reason"] == "below_completeness_threshold"
+    assert history["A1"]["sequence_screen"] == "discordant"
+    assert history["B1"]["sequence_screen"] == "no_discordance"

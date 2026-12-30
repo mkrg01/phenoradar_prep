@@ -1,62 +1,75 @@
-# Taxonomic monophyly
+# Tree-based taxonomy QC
 
-[Documentation](index.md) · [Species exclusion](species_filter.md)
+[Documentation](index.md) · [Sequence screening](taxonomy_screening.md) · [Species filtering](species_filter.md)
 
-MonoPhy 1.3.2 compares rooted BUSCO trees with NCBI taxonomy and links conflicting
-placements to RNA-seq runs. This is a tree-based review, separate from the
-[Kew/OrthoDB sequence screen](taxonomy_screening.md).
-Its reports never exclude samples automatically.
+The supplied analysis config checks the inferred species tree against the frozen
+NCBI taxonomy. The optional Kew or OrthoDB sequence screen is a separate,
+earlier step. Use its filtered database to carry the sequence decisions forward.
 
-## Configuration and execution
+## Run without traits
 
-Taxonomy checks are enabled by default in `config/analysis.yaml` and run with
-`--target all`. The default ranks are family, subfamily, tribe, subtribe, and
-genus. To run the check on its own:
+Set `inputs.species_trait: null`, select `phylogeny.trees: [all]` and disable
+`phylogeny.contrast_pairs.enabled` for a trait-free analysis. To run through
+tree QC alone, submit the prepared analysis with the following target.
 
 ```bash
-./run_analysis.sh submit --analysis results/leaf/downstream/carnivory --target taxonomy_check
+./run_analysis.sh submit --analysis results/leaf/downstream/review --target taxonomy_check
 ```
 
-The target includes missing tree inference. Supported tree sets are `all` and
-`phenotyped`. Review jobs default to 1 CPU and 8 GB.
+```yaml
+phylogeny:
+  trees: [all]
+  taxonomy_check:
+    enabled: true
+    ranks: [family, subfamily, tribe, subtribe, genus]
+    exclude_ranks: [family]
+    plots: false
+```
 
-Each rank is assessed separately after omitting tips without that rank's
-annotation. Single-tip taxa are recorded as monotypic and can still be intruders
-to other taxa.
+Only the `all` tree determines exclusions. Any individual candidate at a listed
+exclusion rank is removed. Set `exclude_ranks: []` to report all candidates and
+keep every sample. The optional `phenotyped` tree is assessed for review only.
+When both trees are requested, phenotyped selection uses the retained samples.
 
-`outlierlevel` defaults to `0.5`. When the focal taxon accounts for less than this
-fraction of the tips below its MRCA, MonoPhy searches for a core clade to identify
-outliers. The setting accepts `(0, 1]`; it controls outlier detection, rather than
-the monophyly decision or its confidence. `collapse_monophyletic` affects figures only.
+## Method
 
-## Read the reports
+For each rank, omit unannotated tips and compare each registered taxon with
+both sides of every edge of the unrooted tree. Minimize the number of tips in
+the symmetric difference. A candidate must disagree with **every** optimal
+split, and every optimum must match at least three distinct biological species.
+Jaccard similarity is reported for reference.
 
-Under `results/<build>/downstream/<analysis>/phylogeny/<set>/taxonomy_check/`:
+Protect a candidate at this rank if it belongs to a side containing only its
+registered taxon and at least two distinct species. This can protect a subset
+of a taxon. Inspect these groups for shared mislabels. A disagreement can also
+reflect incomplete sampling, taxonomy or tree error. Each sample is one tip,
+including when the same species has multiple runs.
 
-| File | Use |
+## Results
+
+Under `phylogeny/all/taxonomy_check/` the following tables describe the input
+tree before pruning. A tip can be an outlier in its own group and an intruder
+in another group. A focal taxon is the group being assessed.
+
+| File | Contents |
 | --- | --- |
-| `taxon_results.tsv` | Start here: monophyly and intruder/outlier counts by rank/group |
-| `candidates.tsv` | Flagged tips, roles, and associated runs |
-| `samples.tsv`, `rank_status.tsv` | Sample/rank review |
-| `taxonomy.tsv`, `group_members.tsv` | Registered taxonomy and assessed membership |
-| `ranks/<rank>/` | Assessment tree, native results, and PDF/SVG figures |
-| `summary.json`, `engine.json`, `R_session.txt` | Settings and provenance |
+| `taxon_results.tsv` | Distances, ties, minimum overlap and Jaccard similarity |
+| `candidates.tsv` | Individual conflicts with roles, runs and rank decisions |
+| `protected_groups.tsv` | Maximal pure groups containing protected candidates |
+| `samples.tsv`, `excluded_samples.tsv` | Decisions per run and excluded subset |
+| `taxonomy.tsv`, `rank_status.tsv` | Registered labels and assessment by rank |
+| `summary.json` | Input checksums, settings, method and counts |
 
-An **outlier** belongs to the focal group but falls outside its selected core
-clade; an **intruder** belongs to another group but falls inside. A tip may have
-both roles for different groups. `focal_taxon` is the assessed group, not a
-corrected identity.
+Enable `plots` for annotated PDF and SVG cladograms under `ranks/<rank>/`.
+The source tree is kept under `phylogeny/all/before_taxonomy/`. The published
+`phylogeny/all/species_tree.nwk` and `metadata/samples.tsv` contain the same
+retained samples. Pruning preserves path lengths and drops internal supports
+on contracted trees. Gene trees and marker alignments retain their original
+inference inputs. There is no second inference or iterative exclusion. If one
+entire side of the root disappears, review the outgroup before dating or pairing.
 
-Figures use triangles for intruders, squares for outliers, diamonds for both,
-and gray for missing ranks. Unflagged monophyletic groups may be collapsed.
-
-Missing ranks and single-tip groups cannot be assessed for their own monophyly.
-There is no support filter or probability of mislabeling. Sampling, taxonomy,
-paralogy, or tree error can cause conflicts; flags alone cannot establish
-misidentification or contamination.
-
-## References
-
-[MonoPhy paper](https://doi.org/10.7717/peerj-cs.56) ·
-[CRAN package](https://CRAN.R-project.org/package=MonoPhy) ·
-[Source](https://github.com/oschwery/MonoPhy)
+Use `metadata/sample_qc.tsv` to join traits later by species or run. It includes
+earlier exclusions recorded in the input database. Sequence-screen fields are
+blank when no evidence was supplied. `metadata/qc_summary.tsv` gives sequential
+run counts. Expression, mapping, alignments, dating and contrast analyses use
+the retained cohort. The input database stays unchanged.

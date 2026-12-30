@@ -1,6 +1,6 @@
 # Sample taxonomy screening
 
-[Documentation](index.md) · [Taxonomic monophyly](taxonomy_check.md) · [Builds and analyses](datasets.md)
+[Documentation](index.md) · [Tree-based taxonomy QC](taxonomy_check.md) · [Builds and analyses](datasets.md)
 
 Compare assembled sequences with Kew or OrthoDB references to identify samples
 that disagree with their reported taxonomy. Screening works with ordinary

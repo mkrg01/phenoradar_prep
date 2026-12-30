@@ -27,7 +27,8 @@ phylogeny:
 | `phenotyped` | Selected samples with a known species trait |
 | `representatives` | Known-trait samples reduced using the NCBI guide and BUSCO completeness |
 
-List several trees to infer them independently, or `[]` to disable inference.
+With [tree QC](taxonomy_check.md), the all-sample tree determines exclusions
+before any phenotyped selection. Use `[]` to disable inference.
 Representative selection needs two observed trait states and at least four
 representatives; see [selection details](contrast_pairs.md#representative-selection).
 Dating and taxonomy checks support only `all` and `phenotyped`.
@@ -39,8 +40,8 @@ Dating and taxonomy checks support only `all` and `phenotyped`.
 ```
 
 For an input audit, marker plan, and ASTRAL anchor check before inference, submit
-`--target phylogeny_prepare` first. `phylogeny` stops at inference; `all` also
-runs enabled postprocessing.
+`--target phylogeny_prepare` first. `phylogeny` publishes the species tree after
+configured all-sample QC. `all` also runs enabled downstream analyses.
 
 ## Inputs
 

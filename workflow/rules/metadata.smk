@@ -26,14 +26,14 @@ checkpoint select_metadata:
         code=f"{SCRIPTS}/prepare_metadata.py",
         common=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/sample_identity.py"]
     output:
-        samples=f"{META}/samples.tsv",
-        all_metadata=f"{META}/metadata_all.tsv",
-        selected=f"{META}/metadata_high_busco.tsv",
-        species=f"{META}/species_high_busco.txt",
-        qc=f"{META}/selection.json",
-        plot=f"{META}/busco_completeness.svg"
+        samples=f"{INFERENCE_META}/samples.tsv",
+        all_metadata=f"{INFERENCE_META}/metadata_all.tsv",
+        selected=f"{INFERENCE_META}/metadata_high_busco.tsv",
+        species=f"{INFERENCE_META}/species_high_busco.txt",
+        qc=f"{INFERENCE_META}/selection.json",
+        plot=f"{INFERENCE_META}/busco_completeness.svg"
     params:
-        outdir=META,
+        outdir=INFERENCE_META,
         cds=INPUTS["cds_dir"],
         quant=INPUTS["quant_dir"],
         threshold=config["selection"]["completeness_threshold"],

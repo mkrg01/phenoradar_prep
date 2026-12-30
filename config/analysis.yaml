@@ -29,10 +29,10 @@ phylogeny:
   contrast_pairs:
     enabled: true  # Select trait contrast pairs on the chosen trees.
   taxonomy_check:
-    enabled: true  # Review monophyly for all and phenotyped trees.
+    enabled: true  # Check unrooted splits. Only the all tree determines exclusions.
     ranks: [family, subfamily, tribe, subtribe, genus]  # Check each NCBI rank separately.
-    outlierlevel: 0.5  # Required focal-group fraction in a candidate core clade; (0, 1].
-    collapse_monophyletic: true  # Collapse monophyletic groups in figures only.
+    exclude_ranks: [family]  # Prune individual candidates at these ranks. [] keeps all samples.
+    plots: false  # Optional per-rank PDF and SVG cladograms.
 exclude_species: []  # Species IDs or exact sample IDs to omit before analysis.
 execution:
   scheduler: auto  # Detect the allocated job or available scheduler clients.
@@ -125,7 +125,7 @@ execution:
       cpus: 1
       mem_gb: 4
       time: "1-00:00:00"
-    check_taxonomy:  # Review taxonomic monophyly.
+    check_taxonomy:  # Check taxonomic splits.
       cpus: 1
       mem_gb: 8
       time: "1-00:00:00"

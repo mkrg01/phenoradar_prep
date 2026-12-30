@@ -128,6 +128,12 @@ def required_outputs(pipeline, implementation=()):
         required += ['kegg/provenance.json', 'kegg/annotation_provenance.json',
                      'kegg/ko_tpm_sum.tsv']
     phy = pipeline.get('phylogeny', {})
+    if ('taxonomy_cohort.py' in scripts and phy.get('taxonomy_check', {}).get('enabled')
+            and 'all' in phy.get('trees', [])):
+        required += ['metadata/sample_qc.tsv', 'metadata/qc_summary.tsv',
+                     'metadata/before_taxonomy/samples.tsv', 'phylogeny/all/before_taxonomy/species_tree.nwk']
+        required += ['phylogeny/all/taxonomy_check/' + name + '.tsv' for name in
+                     ('taxon_results', 'candidates', 'protected_groups', 'excluded_samples', 'samples')]
     for branch in phy.get('trees', []):
         prefix = f'phylogeny/{branch}'
         required += [f'{prefix}/species_tree.nwk', f'{prefix}/species_tree.json']

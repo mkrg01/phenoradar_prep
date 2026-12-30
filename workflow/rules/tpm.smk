@@ -21,7 +21,7 @@ else:
     from sample_table import expression_batches
 
     def expression_plan(wc):
-        return expression_batches(checkpoints.select_metadata.get().output.samples)
+        return expression_batches(final_samples())
 
     def expression_batch(wc):
         rows = expression_plan(wc)[0].get(wc.batch)

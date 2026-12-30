@@ -21,7 +21,7 @@ rule prepare_ncbi_guide:
 rule prepare_phylogeny_anchor:
     input:
         samples=phylogeny_samples,
-        metadata=f"{META}/metadata_high_busco.tsv",
+        metadata=lambda wc: f"{INFERENCE_META if wc.phylo_branch == PHYLO_BRANCHES['all'] else META}/metadata_high_busco.tsv",
         tree=phylogeny_root_guide,
         code=f"{SCRIPTS}/phylogeny_root.py",
         helpers=[f"{SCRIPTS}/{name}.py" for name in

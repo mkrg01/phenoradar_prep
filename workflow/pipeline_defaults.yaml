@@ -50,8 +50,8 @@ phylogeny:
     - tribe
     - subtribe
     - genus
-    outlierlevel: 0.5
-    collapse_monophyletic: true
+    exclude_ranks: [family]
+    plots: false
 exclude_species: []
 build_manifest: null
 

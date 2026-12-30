@@ -97,7 +97,8 @@ Start with these checks:
 | `metadata/species_metadata.tsv` | Traits, taxonomy, and available pair/block IDs; source checksums in the adjacent JSON |
 | `phylogeny/<tree>/contrast/species_metadata.tsv` | Branch-specific trait-clade, pair/block, and display-sample assignments |
 | `phylogeny/<tree>/contrast/phylogenetic_blocks.tsv` | One row per block with its anchoring pair and sample/species counts |
-| `metadata/busco_completeness.svg` | Per-sample MinTx completeness |
+| `metadata/sample_qc.tsv`, `metadata/qc_summary.tsv` | [Tree QC](taxonomy_check.md) decisions and counts for the all-sample analysis |
+| `metadata/before_taxonomy/busco_completeness.svg` | MinTx completeness before tree QC. Without all-sample QC, the plot is in `metadata/` |
 | `orthogroups/expression/mapping_qc.tsv` | Mapped/retained TPM fractions and ambiguous targets |
 
 Optional [analysis guides](index.md#choose-an-analysis) describe their own outputs.

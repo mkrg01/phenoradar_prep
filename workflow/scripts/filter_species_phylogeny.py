@@ -77,6 +77,8 @@ def export_phylogeny(job):
     tree = read_tree(job.input(source / "species_tree.nwk").read_text(), job.species, exact=True)
     if original.get("species") != len(job.species):
         raise ValueError("species-tree QC differs from sample manifest")
+    # Gene trees and marker alignments describe the original inference.
+    inference_species = job.species | set(original.get("taxonomy_qc", {}).get("excluded", []))
     genes = job.input(source / "gene_trees.nwk")
     expected_hash = original.get("input", {}).get("sha256")
     if expected_hash and expected_hash != job.records[str(genes)]["sha256"]:
@@ -114,7 +116,7 @@ def export_phylogeny(job):
             if used >= len(markers):
                 raise ValueError("more gene trees than QC records")
             marker = markers[used]
-            gene = read_tree(line, job.species)
+            gene = read_tree(line, inference_species)
             present = set(gene.leaf_names())
             source_coverage.update(present)
             retained = present & job.keep
@@ -129,14 +131,14 @@ def export_phylogeny(job):
                             "status": "pruned" if text else "fewer_than_two_tips", "tree": path if text else "",
                             "at_least_four_tips": len(retained) >= 4})
             used += 1
-    if used != len(markers) or set(source_coverage) != job.species:
+    if used != len(markers) or set(source_coverage) != inference_species:
         raise ValueError("gene-tree coverage/count differs from completed source inference")
     for marker in markers:
         for folder in ["alignments", "alignments/raw"]:
             path = source / folder / f"{marker}.faa"
             if path.is_file():
                 before, after, columns = filter_fasta(job.input(path), out / folder / path.name,
-                                                       job.keep, job.species)
+                                                       job.keep, inference_species)
                 job.counts[f"{ALL_PHYLOGENY}/{folder}/{path.name}"] = dict(before=before, after=after, columns=columns)
                 column_map = path.with_suffix(".columns.tsv")
                 if column_map.is_file() and after:

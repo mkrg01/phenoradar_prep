@@ -299,10 +299,10 @@ rule root_busco_species_tree:
         helpers=[f"{SCRIPTS}/{name}.py" for name in
                  ["common", "phylogeny_outgroup", "sample_identity", "infer_phylogeny", "busco_phylogeny", "nwkit_runtime", "rooting_reference"]]
     output:
-        tree=f"{PHYLO_RUN}/species_tree.nwk",
-        qc=f"{PHYLO_RUN}/species_tree.json",
-        outgroup=f"{PHYLO_RUN}/rooting/outgroup.txt",
-        rooting_qc=f"{PHYLO_RUN}/rooting/outgroup.json"
+        tree=f"{ROOTED_RUN}/species_tree.nwk",
+        qc=f"{ROOTED_RUN}/species_tree.json",
+        outgroup=f"{ROOTED_RUN}/rooting/outgroup.txt",
+        rooting_qc=f"{ROOTED_RUN}/rooting/outgroup.json"
     conda: "../envs/dating.yaml"
     resources: mem_mb=4000
     log: f"{LOG}/{{phylo_branch}}/rooting/outgroup.log"

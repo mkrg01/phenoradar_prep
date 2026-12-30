@@ -1,4 +1,5 @@
 """Publish a filtered copy of a portable database from a completed taxonomy screen."""
+from copy import deepcopy
 import csv
 import json
 import os
@@ -78,9 +79,16 @@ def publish(output, source, evidence, qc, data, selected, decisions, provenance)
             products[name] = dict(product, **{
                 key: copy(product[key], Path(product[key]['path']).relative_to(original))
                 for key in PRODUCT_FILES})
+        # Early completeness failures are reusable even though they never
+        # entered the sequence screen. Rebind their records to this bundle.
+        screened = deepcopy(data.get('screened', {}))
+        for rejected in screened.values():
+            for stage, field in [('reference', 'cds'), ('quant', 'abundance'), ('busco', 'full')]:
+                product = rejected['products'][stage]
+                product[field] = copy(product[field], Path(product[field]['path']).relative_to(original))
         for entry in data['files']:
             relative = Path(entry['path']).relative_to(original)
-            if relative.parts[0] == 'provenance' or relative == Path('source_metadata.tsv'):
+            if relative.parts[0] == 'provenance' or str(relative) in {'source_metadata.tsv', 'qc/completeness.tsv'}:
                 copy(entry, relative)
         for name, entry in [('taxonomy_screen.json', evidence), ('taxonomy_summary.tsv', qc['summary']),
                             ('taxonomy_exclusion_candidates.tsv', qc['exclusion_candidates'])]:
@@ -120,7 +128,7 @@ def publish(output, source, evidence, qc, data, selected, decisions, provenance)
                  if key not in {'sha256', 'input', 'bundle_root', 'metadata_history', 'prepared_at'}}
         mapping_record = register('odb/snapshot.json', record(mapping_path))
         final.update(build_id=output.name, created_at=stamp, completed_at=stamp, dataset_name=output.name,
-                     name_mode='fixed', products=products, excluded_runs=excluded, files=list(files.values()),
+                     name_mode='fixed', products=products, screened=screened, excluded_runs=excluded, files=list(files.values()),
                      mapping=mapping_record, taxonomy_filter=provenance)
         final['sha256'] = digest(final)
         write_json(staging / 'manifest.json', final)

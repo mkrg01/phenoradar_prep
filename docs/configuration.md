@@ -146,7 +146,7 @@ a new run. Each usage receipt records the effective limits. See
 
 Choose branches before the first submission. The supplied analysis config uses
 the `all` tree and enables OG alignments, KEGG, dating, contrast pairs, and
-taxonomic monophyly assessment.
+[tree-based taxonomy QC](taxonomy_check.md) with automatic family-level pruning.
 
 | Setting | Guide |
 | --- | --- |
@@ -164,7 +164,8 @@ See [targets](running.md#targets) to run branches separately.
 ## Choosing species trees
 
 `phylogeny.trees` accepts `all`, `phenotyped`, `representatives`, or several of
-these for independent inference. Use `[]` to disable inference and disable any
+these. With all-sample QC, phenotyped selection follows tree pruning.
+Use `[]` to disable inference and disable any
 postprocessing flags as well. Dating and taxonomy checks support `all` and
 `phenotyped`. For `representatives`, set both `phylogeny.dating.enabled` and
 `phylogeny.taxonomy_check.enabled` to `false`. For trees containing

@@ -16,7 +16,7 @@ KEYS = {
         "min_taxa trimal_mode dating contrast_pairs taxonomy_check",
     "phylogeny.dating": "enabled calibration_source",
     "phylogeny.contrast_pairs": "enabled",
-    "phylogeny.taxonomy_check": "enabled ranks outlierlevel collapse_monophyletic",
+    "phylogeny.taxonomy_check": "enabled ranks exclude_ranks plots",
 }
 
 
@@ -103,6 +103,9 @@ def validate_keys(config):
     max_markers = phylogeny.get("max_markers")
     if max_markers is not None and (type(max_markers) is not int or max_markers <= 0):
         raise ValueError("phylogeny.max_markers must be a positive integer or null")
+    if "taxonomy_check" in phylogeny:
+        from taxonomy_check import validate_settings
+        validate_settings(phylogeny["taxonomy_check"])
     if "trees" in phylogeny:
         trees = phylogeny["trees"]
         if (not isinstance(trees, list)
