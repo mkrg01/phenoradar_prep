@@ -119,11 +119,12 @@ def select(source, report, destination, history=None):
         handle.writelines(n + "\n" for n in names)
     write_tsv(destination / "sample_qc.tsv", list(audit[0]), audit)
     stages = []
+    conflicts = sum(r["reason"] == "sequence_screen" for r in audit if r["run"] not in prior)
     remaining = len(audit)
     for stage, count in [
         ("build_selection", sum(r["sequence_screen"] != "discordant" for r in prior.values())),
-        ("sequence_screen", sum(r["sequence_screen"] == "discordant" for r in prior.values())),
-        ("analysis_selection", len(all_rows) - len(samples)),
+        ("sequence_screen", conflicts + sum(r["sequence_screen"] == "discordant" for r in prior.values())),
+        ("analysis_selection", len(all_rows) - len(samples) - conflicts),
         ("tree_taxonomy", len(samples) - len(retained)),
     ]:
         stages.append(dict(stage=stage, input_runs=remaining, excluded_runs=count, retained_runs=remaining-count))

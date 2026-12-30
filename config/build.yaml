@@ -16,7 +16,8 @@ taxonomy:
   missing_taxid: exclude  # Exclude unresolved IDs before sample jobs; error stops, null preserves legacy selection.
   database: null  # Optional existing SQLite snapshot for eligibility and mapping.
 taxonomy_screen:
-  enabled: true  # Allow the separate taxonomy screen and review commands.
+  enabled: true  # Allow taxonomy screening.
+  on_build: false  # Save sequence evidence in the database, before sample selection.
   method: angiosperms353  # Or orthodb for full OrthoDB groups matching the BUSCO lineage.
   batch_size: 24  # Maximum samples per taxonomy screen job.
   max_registered_support: 0.10  # Flag registered support strictly below this fraction.

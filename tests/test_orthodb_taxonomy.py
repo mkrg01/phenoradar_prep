@@ -230,3 +230,37 @@ def test_real_mmseqs_with_saved_mintx_calls(tmp_path, catalogue, monkeypatch):
     assert result['statuses'] == {'no_discordance': 1}
     [row] = read_tsv(out / 'summary.tsv')
     assert row['rank'] == 'genus' and row['voted_loci'] == '2'
+
+    # Repeat through the database entry point with only the local OrthoDB cache.
+    import build_screen
+    import taxonomy_screen_jobs as jobs
+    from common import write_json
+    from dataset_assets import digest
+
+    monkeypatch.setattr(odb, 'fetch', lambda *_: pytest.fail('unexpected network access'))
+    (tmp_path / 'resources').mkdir()
+    (tmp_path / 'cache').rename(tmp_path / 'resources/orthodb_screen')
+    spec = tmp_path / 'spec.json'
+    write_json(spec, dict(root=str(tmp_path), samples=[sample], sources={},
+                          screen=dict(method='orthodb', max_registered_support=0.1, batch_size=24),
+                          busco=dict(lineage=lineage, directory=str(dataset)), translation=dict(table=1),
+                          storage={'temporary_directory': 'workspace'}))
+    target = tmp_path / 'db_screen/plan.json'
+    build_screen.prepare(spec, taxonomy, target)
+    plan = json.loads(target.read_text())
+    assert plan['snapshot']['release'] == '12.2'
+    assert plan['snapshot']['method'] == 'orthodb'
+    assert plan['samples'][0]['busco'] == sample['busco']
+    work = target.parent / plan['id']
+    jobs.run_batch(work, plan, 1, plan['samples'], 1, 4, plan['storage'])
+    write_json(work.parent / 'done/1.json', record(jobs.batch_path(work, 1) / 'completed.json'))
+    output = tmp_path / 'combined'
+    build_screen.combine(plan, work, output)
+    [row] = read_tsv(output / 'summary.tsv')
+    assert row['status'] == 'insufficient_comparison'  # The catalogue only has two loci.
+    signature = digest(plan['snapshot'])
+    original = plan['samples'][0]
+    for change in [dict(taxid='103'), dict(cds=record(table)), dict(busco=record(cds))]:
+        assert build_screen.sample_key(signature, dict(original, **change)) != row['screen_key']
+    plan['reference']['release'] = 'different'
+    assert digest(build_screen.snapshot(plan)) != signature

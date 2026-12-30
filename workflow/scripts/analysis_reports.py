@@ -10,8 +10,9 @@ PLAN_FIELDS = ['species', 'selected', 'reason', 'busco_complete_fraction']
 
 def write_plan(rows, directory):
     directory = Path(directory)
-    write_tsv(directory / 'plan.tsv', PLAN_FIELDS, rows)
-    write_tsv(directory / 'excluded.tsv', PLAN_FIELDS,
+    fields = list(rows[0]) if rows else PLAN_FIELDS
+    write_tsv(directory / 'plan.tsv', fields, rows)
+    write_tsv(directory / 'excluded.tsv', fields,
               [row for row in rows if not row['selected']])
 
 
@@ -26,6 +27,8 @@ def print_plan(rows, config, build, config_path, directory):
                           ('Outside species list', 'outside_species_list'),
                           ('Below BUSCO threshold', 'below_completeness_threshold')]:
         print(f'  {label}: {reasons[reason]}')
+    if rows and 'sequence_screen' in rows[0]:
+        print(f"  Sequence taxonomy conflicts: {reasons['sequence_screen']}")
     analyses = ['OG expression']
     if config['alignment']['enabled']:
         analyses.append('OG alignments')
@@ -81,6 +84,9 @@ def write_qc_history(path, completed, plan):
         name = decision['species']
         product = completed['products'][name]
         add(name, product['row']['run'], decision['reason'], product['row'], product['counts'])
+        if 'sequence_screen' in decision:
+            for key in ('sequence_screen', 'screen_rank', 'comparable_loci', 'registered_support'):
+                rows[-1][key] = decision[key]
     for excluded in completed.get('excluded_runs', []):
         name, run = excluded['species'], excluded['run']
         item = completed.get('screened', {}).get(name, {})

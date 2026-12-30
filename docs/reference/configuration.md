@@ -18,7 +18,7 @@ for retries and a new run for other changes.
 | `metadata`, `excluded_accessions` | [Run table and exclusions](inputs.md#file-formats) |
 | `metadata_provenance` | Optional metadata history JSON verified and copied into the database |
 | `metadata_selection` | [Representative runs](../../datasets/README.md#selection-policy) for curated datasets |
-| `taxonomy_screen` | [Explicit sequence screen](../guide/taxonomy_qc.md) with `angiosperms353` (default) or `orthodb` |
+| `taxonomy_screen.on_build` | Save [sequence votes](../guide/taxonomy_qc.md) with `method: angiosperms353` or `orthodb`. Enabled in both angiosperm presets |
 | `reuse_from` | [Prior products](../guide/reuse.md) from a path, list of paths, `auto` (default) or `null` |
 | `rebuild_samples` | Sample IDs or runs to restart from assembly (default `[]`) |
 | `mintx.reads`, `mintx.max_reads` | [Read source](../mintx.md#read-sources) (default `auto`) and individual read limit (`null` uses all reads) |
@@ -57,6 +57,8 @@ Unset unused paths with `null`. Disable branches that require omitted inputs.
 | `inputs.species_trait`, `trait` | [Trait table and column](inputs.md#traits) |
 | `inputs.species_list`, `exclude_species` | [Sample inclusion and exclusion](inputs.md#species-selection) |
 | `selection.completeness_threshold` | Minimum analysis fraction (default 0.5) |
+| `taxonomy_screen.enabled` | `auto` applies stored votes if present, `true` requires them, `false` skips them |
+| `taxonomy_screen.max_registered_support` | Fraction below which a run is excluded. `null` uses the database cutoff |
 | `inputs.fossil_calibration_map` | Reviewed [fossil placements](../methods/dating.md#review-fossil-placements) |
 | `inputs.rooting_guide` | Optional rooted Newick for [automatic rooting](../methods/phylogeny.md#rooting) |
 | `execution` | [Resources](../guide/resources.md) for this analysis |

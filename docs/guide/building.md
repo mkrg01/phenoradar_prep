@@ -30,7 +30,7 @@ Set `reuse_from: null` for a fresh build.
   `taxonomy_excluded_runs.tsv` in the build directory.
 - [MinTx processing](../methods/sample_processing.md) stops low-completeness
   samples before protein translation. Check `database/qc/completeness.tsv`.
-  [Kew or OrthoDB screening](taxonomy_qc.md) requires a separate command.
+  The leaf and root presets also save [sequence taxonomy votes](taxonomy_qc.md).
 - Wait for `database/manifest.json` before starting an [analysis](analysis.md).
   For a small test of sample processing alone, use `submit --until quant`.
   To estimate space for a large dataset, use a [storage pilot](resources.md#storage-pilot).

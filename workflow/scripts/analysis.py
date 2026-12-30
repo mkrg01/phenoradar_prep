@@ -30,7 +30,7 @@ from phase_config import deep_merge, execution_config, execution_settings, merge
 
 TARGETS = ('all','review','alignments','kegg','phylogeny','phylogeny_prepare','taxonomy_check',
            'contrast_pairs','phylogeny_calibrations','timetree')
-ANALYSIS_KEYS = {'build','inputs','trait','selection','alignment','kegg','phylogeny','exclude_species','slurm','execution','storage'}
+ANALYSIS_KEYS = {'build','inputs','taxonomy_screen','trait','selection','alignment','kegg','phylogeny','exclude_species','slurm','execution','storage'}
 
 
 def settings(root, config, build=None):
@@ -50,7 +50,9 @@ def settings(root, config, build=None):
     source = inside(root, completion_path(source))
     completed = load_complete(source)
     base = read_yaml(root / 'workflow/pipeline_defaults.yaml')
-    resolved = deep_merge(base, {k:v for k,v in cfg.items() if k not in {'build','inputs','slurm'}})
+    from build_screen import decisions
+    votes = decisions(completed, cfg.get('taxonomy_screen', {}))
+    resolved = deep_merge(base, {k:v for k,v in cfg.items() if k not in {'build','inputs','slurm','taxonomy_screen'}})
     resolved['translation'] = completed['translation']
     resolved['phylogeny']['lineage'] = completed['lineage']
     resolved['odb'].update(ncbi_tax_id=completed['odb']['node'], incremental=False,
@@ -86,7 +88,16 @@ def settings(root, config, build=None):
         counts = product['counts']
         fraction = (counts['busco_cds_single'] + counts['busco_cds_duplicated']) / counts['busco_cds_total']
         reason = 'exclude_species' if name in exclusions else 'outside_species_list' if name not in requested else 'below_completeness_threshold' if fraction < threshold else ''
-        report.append({'species':name, 'selected':not bool(reason), 'reason':reason, 'busco_complete_fraction':fraction})
+        decision = {}
+        if votes:
+            vote = votes[product['row']['run']]
+            decision = dict(sequence_screen=vote['status'], screen_rank=vote['rank'],
+                            comparable_loci=vote['comparable_loci'], registered_support=vote['registered_support'])
+            if not reason and vote['status'] == 'discordant':
+                reason = 'sequence_screen'
+                requested.discard(name)
+        report.append({'species':name, 'selected':not bool(reason), 'reason':reason,
+                       'busco_complete_fraction':fraction, **decision})
     if not any(r['selected'] for r in report): raise ValueError('no species passed analysis selection')
     for key,value in inputs.items():
         if value and not absolute(root,value).is_file(): raise ValueError(f'analysis input missing: {key}: {value}')
@@ -128,7 +139,8 @@ def prepare(root, name, config, build=None):
         if cfg['inputs'].get('rooting_guide'):
             shutil.copy2(absolute(root, cfg['inputs']['rooting_guide']), inputs / 'rooting_guide.nwk')
             resolved['phylogeny']['rooting_guide'] = str(target / 'input/rooting_guide.nwk')
-        if resolved['phylogeny']['taxonomy_check']['enabled'] and 'all' in resolved['phylogeny']['trees']:
+        if 'sequence_screen' in report[0] or (resolved['phylogeny']['taxonomy_check']['enabled']
+                                              and 'all' in resolved['phylogeny']['trees']):
             from analysis_reports import write_qc_history
             write_qc_history(inputs / 'qc_history.tsv', completed, report)
         # One frozen selection combines the user list and explicit exclusions.

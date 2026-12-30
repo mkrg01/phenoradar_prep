@@ -334,6 +334,9 @@ def stage(staging, target, selected, cfg, progress=None):
     from aggregate_tpm import cache_identity
     base = Path(staging) / 'work/cache'
     final = Path(target) / 'work/cache'
+    import build_screen
+    if build_screen.enabled(cfg):
+        build_screen.stage_sources(base, final, cfg)
     tables = {}
     references = set()
     files = {}

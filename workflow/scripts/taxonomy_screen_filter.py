@@ -125,7 +125,7 @@ def publish(output, source, evidence, qc, data, selected, decisions, provenance)
         verify(evidence)
         stamp = now()
         final = {key: value for key, value in data.items()
-                 if key not in {'sha256', 'input', 'bundle_root', 'metadata_history', 'prepared_at'}}
+                 if key not in {'sha256', 'input', 'bundle_root', 'metadata_history', 'prepared_at', 'taxonomy_screen'}}
         mapping_record = register('odb/snapshot.json', record(mapping_path))
         final.update(build_id=output.name, created_at=stamp, completed_at=stamp, dataset_name=output.name,
                      name_mode='fixed', products=products, screened=screened, excluded_runs=excluded, files=list(files.values()),

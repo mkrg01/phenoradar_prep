@@ -469,7 +469,7 @@ def test_same_run_reference_can_be_best_hit(tmp_path, accession, source_runs):
 
 def test_screen_config_skips_work_and_replots_exact_cutoff(sample_project):
     root, cfg, _ = sample_project
-    assert cfg['taxonomy_screen'] == {'enabled': True, 'method': 'angiosperms353',
+    assert cfg['taxonomy_screen'] == {'enabled': True, 'on_build': False, 'method': 'angiosperms353',
                                       'max_registered_support': 0.1, 'batch_size': 24, 'busco_lineage': None}
     src = root / 'source_screen'
     src.mkdir()

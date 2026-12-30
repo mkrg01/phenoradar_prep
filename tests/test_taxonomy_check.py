@@ -331,6 +331,20 @@ def test_audit_keeps_previous_exclusions_without_traits(check_inputs, tmp_path):
     assert len(read_tsv(out / "samples.tsv")) == 9
     assert [int(r["retained_runs"]) for r in read_tsv(out / "qc_summary.tsv")] == [11, 10, 10, 9]
 
+    # A screen stored in the build leaves the discordant run in metadata_all.
+    data.pop("taxonomy_filter")
+    data["excluded_runs"] = data["excluded_runs"][:1]
+    extra = dict(pre[0], species="Kew", run="K1", selected=False)
+    data["products"]["Kew"] = dict(row=extra, counts=counts)
+    write_tsv(source / "metadata_all.tsv", list(extra), [*pre, extra])
+    plan = [dict(species=r["species"], reason="") for r in samples]
+    plan.append(dict(species="Kew", reason="sequence_screen", sequence_screen="discordant",
+                     screen_rank="genus", comparable_loci=100, registered_support=0.03))
+    write_qc_history(history, data, plan)
+    select(source, report, out, history)
+    assert [int(r["retained_runs"]) for r in read_tsv(out / "qc_summary.tsv")] == [11, 10, 10, 9]
+    assert next(r for r in read_tsv(out / "sample_qc.tsv") if r["run"] == "K1")["reason"] == "sequence_screen"
+
 
 def test_workflow_builds_trait_free_metadata_from_retained_tips(
         check_inputs, workflow_project, command_environment):

@@ -119,6 +119,11 @@ def complete(path):
                 'excluded_runs':input_receipt.get('excluded', []), 'screened':screened,
                 'completeness_threshold':manifest['config']['mintx']['completeness_threshold'],
                 'tpm':{'multimap':'error', 'representative':'group'}}
+        import build_screen
+        if build_screen.enabled(manifest['config']):
+            taxonomy = manifest['analysis'].get('taxonomy_db') or 'resources/taxonomy/taxa.sqlite'
+            data['taxonomy_screen'] = build_screen.completed(
+                results / 'qc/taxonomy', inputs / 'taxonomy_screen.json', Path(manifest['root']) / taxonomy, products)
         completed = publish_pointer(path, publish_products(path, data))
         publish_latest(path, load_complete(completed, verify_files=False))
         if not manifest['config'].get('storage', {}).get('keep_intermediates', False):
@@ -126,6 +131,10 @@ def complete(path):
             try:
                 published = load_complete(completed)
                 retire(path, [entry['path'] for entry in published['files']], apply=True)
+                if published.get('taxonomy_screen'):
+                    from cleanup_work import cleanup
+                    cleanup(path, ['work/cache/taxonomy', 'work/mapping/taxonomy_screen'],
+                            path / 'jobs/cleanup/taxonomy-screen.json')
             except (OSError, ValueError) as error:
                 import warnings
                 warnings.warn(f'Completed database retained; derived cache cleanup deferred: {error}', RuntimeWarning)

@@ -36,6 +36,8 @@ follow the [sample identifier conventions](../reference/inputs.md#identifiers).
 | `provenance/odb_reference_pin.json` | Shared reference checksum for new mapping runs |
 | `cds/{species}_longestCDS.fa.gz` | Longest ORF per MinTx representative |
 | `busco/summary.tsv`, `busco/full/` | MinTx estimates and marker calls in BUSCO format |
+| `qc/taxonomy/summary.tsv` | Optional per-run rank, support, status, exact registered votes and source database checksum for reused votes |
+| `qc/taxonomy/loci.tsv.gz`, `qc/taxonomy/provenance.json` | Locus votes, release, reference checksums, settings and tools |
 | `quant/{species}/{run}/{run}_abundance.tsv.gz` | Group expression including `target_id` and `tpm` |
 | `proteins/{odb_species}_protein.fa.gz` | Translated proteins |
 | `odb/snapshot.json`, `odb/species/*.tsv.gz` | Mapping provenance and gene/OG tables |

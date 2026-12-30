@@ -118,6 +118,10 @@ def load_products(path, data, verify_files=True):
             raise ValueError('product is absent from manifest inventory')
         return copy.deepcopy(stored)
 
+    if data.get('taxonomy_screen'):
+        from build_screen import FILES
+        if any(f'qc/taxonomy/{name}' not in files for name in FILES):
+            raise ValueError('incomplete taxonomy screen in database')
     bound['mapping'] = bind(bound['mapping'])
     bound['screened'] = copy.deepcopy(data.get('screened', {}))
     for species, rejected in bound['screened'].items():
@@ -178,6 +182,11 @@ def publish_products(build, data):
                     content_sha256(sample['products'][key][field]) != content_sha256(previous['products'][key][field])
                     for key, field in [('reference', 'cds'), ('quant', 'abundance'), ('busco', 'full')]):
                 raise ValueError('existing screened sample products differ')
+        previous = {Path(e['path']).name: e['sha256'] for e in existing['files']
+                    if Path(e['path']).parent == target / 'qc/taxonomy'}
+        current = {k: v['sha256'] for k, v in data.get('taxonomy_screen', {}).get('entries', {}).items()}
+        if previous != current:
+            raise ValueError('existing database has different taxonomy evidence')
         if existing.get('tpm') != data.get('tpm'):
             raise ValueError('existing database has a different TPM policy')
         if set(existing['products']) != set(data['products']):
@@ -300,6 +309,11 @@ def publish_products(build, data):
         for key in ('dataset_name', 'name_mode', 'prepared_at', 'completed_at', 'metadata_history'):
             if key in data:
                 portable[key] = copy.deepcopy(data[key])
+        if data.get('taxonomy_screen'):
+            screen = dict(data['taxonomy_screen'])
+            for name, entry in screen.pop('entries').items():
+                add(entry, Path('qc/taxonomy') / name)
+            portable['taxonomy_screen'] = screen
         portable['tpm'] = copy.deepcopy(data['tpm'])
         if 'completeness_threshold' in data:
             portable['completeness_threshold'] = data['completeness_threshold']

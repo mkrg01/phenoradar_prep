@@ -138,7 +138,8 @@ def run_batch(output, plan, index, samples, threads, ram, storage):
                 summaries = qc.score_batch(samples, ancestry, by_locus, paths, assignments, scratch, work,
                                            threads, ram, settings['omit_same_species'], settings['min_loci'],
                                            Decimal(settings['max_registered_support']), evidence,
-                                           **({'protein': True} if protein else {}))
+                                           **({'protein': True} if protein else {}),
+                                           **({'exact_votes': True} if plan.get('exact_votes') else {}))
             by_run = {sample['run']: (taxid, lineage) for sample, taxid, lineage
                       in zip(samples, taxids, lineages, strict=True)}
             for row in summaries:
@@ -272,10 +273,23 @@ def prepare_plan(output, samples, cache, taxonomy, build, database, selection_co
         if only_loci is not None and not only_loci:
             raise ValueError('validation loci must be a nonempty subset of Kew Angiosperms353')
         paths = kew.loci(only_loci)
-        assignments = output / 'reference_taxonomy.json'
-        prepare_reference_taxonomy(paths, taxonomy, manifests[-1], assignments)
-        reference = dict(taxonomy_assignments=record(assignments), manifests=[record(path) for path in manifests],
-                         loci={locus: record(path) for locus, path in paths.items()})
+        loci = {locus: record(path) for locus, path in paths.items()}
+        manifests = [record(path) for path in manifests]
+        # Resolve the shared Kew labels once for each panel and taxonomy snapshot.
+        key = digest([RELEASE, inputs['taxonomy']['sha256'], manifests[-1]['sha256'],
+                      {locus: entry['sha256'] for locus, entry in loci.items()},
+                      [e['sha256'] for e in inputs['implementation']]])
+        directory = Path(cache) / 'assignments'
+        assignments = directory / f'{key}.json'
+        receipt = directory / f'{key}.sha256'
+        if not receipt.is_file():
+            prepare_reference_taxonomy(paths, taxonomy, verify(manifests[-1]), assignments)
+            with atomic_writer(receipt) as handle:
+                handle.write(record(assignments)['sha256'])
+        entry = record(assignments)
+        if entry['sha256'] != receipt.read_text():
+            raise ValueError(f'Kew taxonomy assignment checksum mismatch: {assignments}')
+        reference = dict(taxonomy_assignments=entry, manifests=manifests, loci=loci)
     plan = dict(inputs, id=identity, selection_config=selection_config, reference=reference)
     write_json(path, plan, compact=True)
     return plan
@@ -363,24 +377,8 @@ def submit(output, plan, missing, execution, job, ram, storage):
                 finalize_job=final_id, pending_batches=len(missing), concurrency=cap)
 
 
-def screen(samples, *, cache, taxonomy, output, build=None, database=None, selection_config=None, min_loci=50,
-           registered_support=None, support=None, threads=None, ram=None, omit_same_species=False, only_loci=None,
-           blat=None, batch_size=DEFAULT_TAXONOMY_BATCH_SIZE, root=None, config=None, cluster=False,
-           busco_lineage=None, busco_dataset=None, translation_table=1, flat_dir=None, offline=False):
-    os.environ.update(numerical_environment())
-    try:
-        import matplotlib  # noqa: F401
-    except ImportError as error:
-        raise ValueError('the taxonomy screen environment must include matplotlib') from error
-    cutoff = qc.registered_threshold(min_loci, registered_support, support)
-    if type(batch_size) is not int or batch_size < 1 or not samples:
-        raise ValueError('screen requires samples and a positive batch size')
-    output = Path(output).resolve()
-    root = Path(root or output.parent).resolve()
-    config = config or {}
-    execution, job, ram = job_resources(config, threads, ram, cluster)
-    storage = config.get('storage', {})
-    task_settings(storage, 'taxonomy_screen', [])
+def screen_settings(min_loci, cutoff, batch_size, omit_same_species=False, only_loci=None,
+                    busco_lineage=None, translation_table=1):
     settings = dict(min_loci=min_loci, max_registered_support=str(cutoff), batch_size=batch_size,
                     reference_taxonomy='ncbi_species_genus_family_lca', reference_scope_taxid=LAND_PLANTS_TAXID,
                     rank_selection='first_comparable_rank_then_stop', max_rank='order',
@@ -399,6 +397,29 @@ def screen(samples, *, cache, taxonomy, output, build=None, database=None, selec
                         min_residues=MIN_RESIDUES, coverage=qc.COVERAGE, evalue=qc.EVALUE,
                         exclude_same_run=False, omit_same_species=omit_same_species,
                         restricted_loci=only_loci is not None)
+    return settings
+
+
+def screen(samples, *, cache, taxonomy, output, build=None, database=None, selection_config=None, min_loci=50,
+           registered_support=None, support=None, threads=None, ram=None, omit_same_species=False, only_loci=None,
+           blat=None, batch_size=DEFAULT_TAXONOMY_BATCH_SIZE, root=None, config=None, cluster=False,
+           busco_lineage=None, busco_dataset=None, translation_table=1, flat_dir=None, offline=False):
+    os.environ.update(numerical_environment())
+    try:
+        import matplotlib  # noqa: F401
+    except ImportError as error:
+        raise ValueError('the taxonomy screen environment must include matplotlib') from error
+    cutoff = qc.registered_threshold(min_loci, registered_support, support)
+    if type(batch_size) is not int or batch_size < 1 or not samples:
+        raise ValueError('screen requires samples and a positive batch size')
+    output = Path(output).resolve()
+    root = Path(root or output.parent).resolve()
+    config = config or {}
+    execution, job, ram = job_resources(config, threads, ram, cluster)
+    storage = config.get('storage', {})
+    task_settings(storage, 'taxonomy_screen', [])
+    settings = screen_settings(min_loci, cutoff, batch_size, omit_same_species, only_loci,
+                               busco_lineage, translation_table)
     with locked(output / '.screen.lock'):
         plan = prepare_plan(output, samples, cache, taxonomy, build, database, selection_config,
                             root, settings, only_loci, blat, busco_dataset=busco_dataset, flat_dir=flat_dir, offline=offline)

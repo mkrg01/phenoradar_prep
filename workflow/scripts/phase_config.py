@@ -26,14 +26,16 @@ TAXONOMY_SCREEN_METHOD = 'angiosperms353'
 
 
 def taxonomy_screen_settings(value):
-    defaults = {'enabled': True, 'method': TAXONOMY_SCREEN_METHOD,
+    defaults = {'enabled': True, 'on_build': False, 'method': TAXONOMY_SCREEN_METHOD,
                 'max_registered_support': DEFAULT_REGISTERED_SUPPORT,
                 'batch_size': DEFAULT_TAXONOMY_BATCH_SIZE, 'busco_lineage': None}
     if not isinstance(value, dict) or set(value) - defaults.keys():
-        raise ValueError('taxonomy_screen accepts enabled, method, max_registered_support, batch_size and busco_lineage')
+        raise ValueError('taxonomy_screen accepts enabled, on_build, method, max_registered_support, batch_size and busco_lineage')
     result = {**defaults, **value}
     if type(result['enabled']) is not bool:
         raise ValueError('taxonomy_screen.enabled must be true or false')
+    if type(result['on_build']) is not bool:
+        raise ValueError('taxonomy_screen.on_build must be true or false')
     if result['method'] not in ('angiosperms353', 'orthodb'):
         raise ValueError('taxonomy_screen.method must be angiosperms353 or orthodb')
     lineage = result['busco_lineage']

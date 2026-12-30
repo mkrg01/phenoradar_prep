@@ -6,38 +6,49 @@
 | --- | --- | --- |
 | TaxID check | Build preparation | Omit unresolved IDs by default |
 | MinTx completeness | Before translation | Require at least 50% complete markers by default |
-| Kew or OrthoDB | Separate command after sample processing | Report conflicts, then optionally export a filtered database |
+| Kew or OrthoDB | Alongside mapping | Save votes in the database and apply exclusions at analysis time |
 | Tree QC | Analysis with an `all` tree | Prune family-level candidates by default |
-
-Run any of these checks before assigning traits. To use sequence exclusions
-in the analysis, point `--build` at the filtered database.
 
 ## Sequence screening
 
-The supplied `taxonomy_screen.enabled: true` allows the commands below.
-A build never starts this screen automatically. Use Kew Angiosperms353
-release 4.0 for flowering plants.
+The `angiosperm_leaf` and `angiosperm_root` presets use Kew Angiosperms353
+release 4.0. For other builds, set `taxonomy_screen.on_build: true` in the
+build YAML. Choose `method: orthodb` for other groups. The BUSCO lineage
+determines the marker groups and screening release independently of
+`odb.version`. Set `taxonomy_screen.busco_lineage` to override the lineage.
+
+Check `database/qc/taxonomy/summary.tsv`. The database keeps every run that
+passed completeness QC. By default an analysis excludes runs with less
+than 10% support for the registered taxon at the first rank with at least
+50 comparable loci. Inconclusive runs stay eligible.
+
+To change the cutoff without repeating a search, set these options in the
+**analysis** YAML and preview the selection with `./run_analysis.sh plan`.
+
+```yaml
+taxonomy_screen:
+  enabled: auto  # true requires stored evidence, false ignores it
+  max_registered_support: 0.05  # null inherits the build cutoff
+```
+
+## Standalone screen
+
+Use the separate commands for a custom locus minimum, validation or a
+filtered database copy. They require `taxonomy_screen.enabled: true` and
+the corresponding environment. For OrthoDB use
+[orthodb.yaml](../../workflow/envs/orthodb.yaml) in the command below.
 
 ```bash
-conda env create -n phenoradar-taxonomy -f datasets/angiosperms353.environment.yaml
+conda env create -n phenoradar-taxonomy -f workflow/envs/angiosperms353.yaml
 conda activate phenoradar-taxonomy
 ```
 
-For the OrthoDB screen set `taxonomy_screen.method: orthodb` and create
-the environment with [orthodb.environment.yaml](../../datasets/orthodb.environment.yaml)
-instead. The BUSCO lineage determines the marker groups and **screening**
-release, independently of `odb.version` for expression. The build's
-`busco.lineage` allows reuse of compatible MinTx calls. Override it with
-`taxonomy_screen.busco_lineage` if needed.
-
-## Run the screen
-
-Replace `BUILD` with your build name. Use `--database results/BUILD/database`
-instead of `--build results/BUILD` for a portable database.
+Replace `BUILD` with your build name. Use `--build results/BUILD` for a
+frozen build before database completion.
 
 ```bash
 ./run_metadata.sh screen-taxonomy --config config/build.yaml \
-  --build results/BUILD --output work/BUILD-taxonomy
+  --database results/BUILD/database --output work/BUILD-taxonomy
 ```
 
 | Option | Purpose |
@@ -74,7 +85,7 @@ Reuse `--cache`, `--busco-dataset` and `--taxonomy` for screening.
 Inspect `reference_species.tsv` and `reference_markers.tsv` in the reported
 `reference_dir` for assemblies, marker counts and sequence checksums.
 
-## Read the results
+## Standalone results
 
 | Output | Contents |
 | --- | --- |
@@ -97,7 +108,7 @@ votes at the original assessment ranks.
 
 ## Exclude flagged samples
 
-After review, export a new database without the flagged accessions.
+For a screen run with `--database`, export a copy without flagged accessions.
 
 ```bash
 ./run_metadata.sh filter-taxonomy --config config/build.yaml \

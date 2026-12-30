@@ -12,6 +12,7 @@ metadata_selection:
   overrides: datasets/angiosperm_leaf/overrides.tsv
 taxonomy_screen:
   enabled: true
+  on_build: true
   method: angiosperms353
   batch_size: 24  # Maximum samples per taxonomy screen job.
   max_registered_support: 0.10

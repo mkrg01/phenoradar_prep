@@ -1,27 +1,33 @@
 # phenoradar_prep
 
-Build a reusable RNA-seq database and prepare cross-species expression,
+Build a reusable RNA-seq database and prepare orthogroup (OG) expression,
 protein alignments and phylogenetic groups for [PhenoRadar](https://github.com/mkrg01/phenoradar).
 
 [Install](docs/running.md) · [Quick start](docs/quickstart.md) · [Documentation](docs/index.md) · [Cite](docs/reference/citations.md)
 
 ## How it works
 
-A **build** assembles and quantifies each run with MinTx, checks marker
-completeness and maps proteins to OrthoDB orthogroups (OGs). An **analysis**
-selects samples from that database. You can check the tree before assigning
-traits, then use the same database for several traits.
+A **build** saves MinTx assemblies, expression estimates, OrthoDB mappings
+and optional taxonomy checks. Each **analysis** selects samples from the
+database. You can review the tree before assigning traits.
 
 ```mermaid
-flowchart LR
-    A[RNA-seq runs] --> B[MinTx and sample QC]
+flowchart TD
+    A[RNA-seq runs] --> B[MinTx assembly and completeness QC]
     B --> C[OrthoDB mapping]
-    C --> D[(Reusable database)]
-    D --> E[OG expression and alignments]
-    D --> F[Species tree and taxonomy QC]
-    D --> G[Functional annotation]
-    F --> H[Contrast pairs and blocks]
-    I[Optional traits] --> H
+    B -.-> D[Kew or OrthoDB screening]
+    C --> E[(Reusable database)]
+    D --> E
+    E --> F[Sample selection]
+    F --> G[Marker alignments and species tree]
+    G --> H[Tree QC]
+    H --> I[Retained samples]
+    F -. Skip tree .-> I
+    I --> J[OG expression and alignments]
+    I --> K[Functional annotation]
+    I --> L[Tree dating]
+    I --> M[Contrast pairs and blocks]
+    N[Optional traits] --> M
 ```
 
 ## Quick start

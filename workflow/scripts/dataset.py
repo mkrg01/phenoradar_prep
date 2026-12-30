@@ -661,6 +661,11 @@ def materialize(path):
             write_tsv(staging / "busco/summary.tsv", ["Species", *COUNTS], summaries)
             for relative in ("metadata.tsv", "busco/summary.tsv"):
                 files.append(dict(record(staging / relative), path=str(target / relative)))
+            import build_screen
+            if build_screen.enabled(manifest['config']):
+                spec = staging / 'taxonomy_screen.json'
+                write_json(spec, build_screen.specification(manifest, selected, files), compact=True)
+                files.append(dict(record(spec), path=str(target / spec.name)))
             if target.exists(): raise ValueError("unpublished input directory exists; inspect it before retrying")
             os.rename(staging, target)
             receipt = {"created_at": now(), "species": [i["species"] for i in selected], "excluded": excluded,
@@ -686,6 +691,10 @@ def run_mapping(path, execution=None):
         slurm = load_execution(execution) if execution else manifest["config"]["slurm"]
         slurm = resolve_scheduler(validate_slurm(slurm))
         state['scheduler'] = slurm['scheduler']
+        import build_screen
+        if build_screen.enabled(manifest['config']) and 'taxonomy_screen' in slurm['stages']:
+            for rule in ('plan_taxonomy_screen', 'taxonomy_screen_batch'):
+                slurm['rules'].setdefault(rule, slurm['stages']['taxonomy_screen'])
         profile = write_profile(path / "jobs" / (Path(execution).stem if execution else "local") / "profile", slurm,
                                 root=root, pipeline=path / 'pipeline.yaml', usage=path / 'jobs/storage')
         command = [str(root / "run_pipeline.sh"), "--cluster", "--profile", str(profile),

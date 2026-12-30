@@ -6,6 +6,10 @@ Use one database for multiple analyses. Each analysis inherits its marker lineag
 genetic code and OrthoDB release. An analysis YAML file overrides selected
 settings in [config/analysis.yaml](../../config/analysis.yaml).
 
+If the database includes [sequence taxonomy votes](taxonomy_qc.md), analysis
+excludes discordant runs before tree inference. Check `reports/analysis/plan/plan.tsv`
+or set `taxonomy_screen.enabled: false` to ignore the votes.
+
 ## Build six plant samples
 
 After [installation](../running.md), preview [six public runs](../../examples/phylogeny/metadata.tsv).

@@ -7,8 +7,10 @@
 Assess ranks from genus towards order. At the first rank with at least
 50 comparable loci, divide the votes supporting the registered taxon by
 the total comparable votes at that rank. Flag a run if this share is
-**strictly below 0.10**. All alternatives count together. Both thresholds
-are configurable. In `summary.tsv`, `registered_support` is this share,
+**strictly below 0.10**. All alternatives count together. The analysis
+applies its cutoff to exact stored vote fractions before tree inference.
+Changing the minimum locus count requires a standalone screen because it
+can change the assessment rank. In `summary.tsv`, `registered_support` is this share,
 `discordance_support` combines alternatives and `support` reports only
 the leading alternative.
 

@@ -196,10 +196,13 @@ def check_environment(name):
     manifest = json.loads(MANIFEST.read_text())
     assert Path(sys.prefix) == Path(manifest["environments"][name]), sys.prefix
     imports = {"alignment": ["alignment_selection"],
+               "angiosperms353": ["build_screen", "ete4"],
+               "orthodb": ["build_screen", "orthodb_taxonomy", "ete4", "Bio"],
                "analysis": ["pandas", "ete4", "matplotlib"], "dating": ["nwkit", "ete4"],
                "phylogeny": ["Bio", "ete4", "numpy", "cdskit"]}
     commands = {"alignment": ["famsa", "trimal"], "kofam": ["exec_annotation", "hmmsearch"],
                 "odb": ["ODB-mapper"], "seqkit": ["seqkit"],
+                "angiosperms353": ["mmseqs", "captus", "blat"], "orthodb": ["mmseqs", "busco"],
                 "phylogeny": ["famsa", "trimal", "VeryFastTree"],
                 "dating": ["treePL"]}
     for module in imports.get(name, []):
@@ -223,6 +226,9 @@ def check_environment(name):
             from busco_phylogeny import fasta_records
             records, columns, _, _ = trim_records(list(fasta_records(target)), 'trimal', 'gappyout', work)
             assert len(records) == 2 and columns
+        elif name in {"angiosperms353", "orthodb"}:
+            from taxonomy_screen_jobs import tool_versions
+            assert all(tool_versions(name).values())
         elif name == "odb":
             from check_odb_runtime import check
             assert check(work_dir=work, version="v12.2")["checks"]["fasta_import"] == "passed"

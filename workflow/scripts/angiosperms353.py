@@ -634,7 +634,7 @@ def report(screen_path, output, *, registered_support, selection_config=None):
 
 
 def score_batch(batch, ancestry, by_locus, paths, assignments, work, log_dir, threads, ram,
-                omit_same_species, min_loci, support, evidence, *, protein=False):
+                omit_same_species, min_loci, support, evidence, *, protein=False, exact_votes=False):
     """Search each locus once, then assess one rank at a time through order.
 
     Only unresolved samples advance. Compressed search hits live in task scratch
@@ -683,7 +683,7 @@ def score_batch(batch, ancestry, by_locus, paths, assignments, work, log_dir, th
             for index in sorted(active):
                 rank = ranks[index][step]
                 summary = summarize(batch[index], rank, ancestry[index].get(rank), rows[index],
-                                    extracted[index], min_loci, support)
+                                    extracted[index], min_loci, support, exact_votes=exact_votes)
                 if summary['comparable_loci'] >= min_loci or step == len(ranks[index]) - 1:
                     if not rank or (extracted[index] and index not in has_reference):
                         summary['status'] = 'no_reference'

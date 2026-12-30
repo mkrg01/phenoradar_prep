@@ -314,6 +314,8 @@ rule review:
         f"{OUT}/{BASE_METADATA}",
         f"{TPM}/tpm.tsv.zst",
         f"{TPM}/mapping_qc.tsv",
+        f"{MAPPING}/snapshot.json",
+        f"{MAPPING}/species",
         lambda wc: requested_phylogeny("review", PHYLO_FINAL),
         PHYLO_DATED if PHY["dating"]["enabled"] else [],
         TAXONOMY_CHECK_FINAL if TAXONOMY_CHECK["enabled"] else []
@@ -343,8 +345,15 @@ rule mapping:
         f"{MAPPING}/species"
 
 
+SCREEN_SPEC = Path(config.get("input_root", "input")) / "taxonomy_screen.json"
+SCREEN_OUTPUTS = []
+if INCREMENTAL_ODB and SCREEN_SPEC.is_file():
+    include: "rules/taxonomy_screen.smk"
+
+
 rule database:
     input:
+        SCREEN_OUTPUTS,
         f"{MAPPING}/snapshot.json",
         f"{MAPPING}/species",
         lambda wc: run_outputs(wc, "tsv"),

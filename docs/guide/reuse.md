@@ -64,6 +64,13 @@ A changed release or clade triggers remapping and OG expression aggregation.
 Compatible sample products and translations remain reusable. The BUSCO
 lineage is independent. Use the new database for downstream analyses.
 
+## Reuse sequence screening
+
+With `taxonomy_screen.on_build: true`, compatible runs reuse their votes
+across cohorts and batch sizes. A changed sequence, TaxID, marker panel,
+taxonomy snapshot or screening software triggers a new search for affected
+runs. Changing the support cutoff only recalculates decisions.
+
 ## Change the completeness threshold
 
 Lower `mintx.completeness_threshold` in a new build to map previously screened
