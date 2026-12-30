@@ -12,6 +12,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 import angiosperms353 as qc
@@ -40,8 +41,10 @@ def tool_versions(method='angiosperms353'):
     commands = {'mmseqs': ['mmseqs', 'version']}
     if method != 'orthodb' or shutil.which(executable):
         commands[executable] = [executable, '--version']
-    return {name: subprocess.check_output(command, text=True, env=numerical_environment()).strip()
-            for name, command in commands.items()}
+    # BUSCO opens a log in the current directory even for --version.
+    with tempfile.TemporaryDirectory(prefix='taxonomy-versions-') as work:
+        return {name: subprocess.check_output(command, cwd=work, text=True, env=numerical_environment()).strip()
+                for name, command in commands.items()}
 
 
 def recover(samples, path, plan, work, log_dir, threads, ram, blat):

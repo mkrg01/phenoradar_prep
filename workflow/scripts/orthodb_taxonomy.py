@@ -31,7 +31,8 @@ def lineage_directory(cache, lineage, supplied=None, *, offline=False):
             if offline:
                 raise ValueError(f'offline screen requires a cached BUSCO catalogue or --busco-dataset for {lineage}')
             with tempfile.TemporaryDirectory(prefix='.busco-', dir=cache) as temporary:
-                subprocess.run(['busco', '--download_path', temporary, '--download', lineage], check=True)
+                subprocess.run(['busco', '--download_path', temporary, '--download', lineage],
+                               cwd=temporary, check=True)
                 downloaded = Path(temporary) / 'lineages' / lineage
                 if not (downloaded / 'dataset.cfg').is_file():
                     raise ValueError(f'BUSCO did not download the requested dataset: {lineage}')

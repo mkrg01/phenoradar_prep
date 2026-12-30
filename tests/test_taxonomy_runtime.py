@@ -1,4 +1,4 @@
-"""Exercise numerical-library initialization in fresh workflow/tool processes."""
+"""Exercise taxonomy tools in their own working directories and environments."""
 import json
 import os
 from pathlib import Path
@@ -15,6 +15,37 @@ import taxonomy_screen_jobs as jobs
 
 LIBRARY_THREADS = ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS',
                    'BLIS_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS', 'NUMEXPR_NUM_THREADS')
+
+
+def test_busco_logs_stay_out_of_the_checkout(tmp_path, monkeypatch):
+    from orthodb_taxonomy import lineage_directory
+
+    checkout = tmp_path / 'source'
+    checkout.mkdir()
+    monkeypatch.chdir(checkout)
+    monkeypatch.setenv('PATH', str(tmp_path) + os.pathsep + os.environ['PATH'])
+    busco = tmp_path / 'busco'
+    busco.write_text('''#!/bin/sh
+set -eu
+touch "busco_$$.log"
+case "$1" in
+    --version) echo "BUSCO 6.1.0" ;;
+    --download_path) mkdir -p "$2/lineages/$4"; touch "$2/lineages/$4/dataset.cfg" ;;
+    *) exit 1 ;;
+esac
+''')
+    mmseqs = tmp_path / 'mmseqs'
+    mmseqs.write_text('#!/bin/sh\necho MMseqs\n')
+    for tool in (busco, mmseqs):
+        tool.chmod(0o755)
+    checkout.chmod(0o555)
+    try:
+        assert jobs.tool_versions('orthodb')['busco'] == 'BUSCO 6.1.0'
+        dataset = lineage_directory(tmp_path / 'cache', 'embryophyta_odb12')
+        assert (dataset / 'dataset.cfg').is_file()
+        assert not list(checkout.iterdir())
+    finally:
+        checkout.chmod(0o755)
 
 
 @pytest.mark.parametrize('entry', ['metadata', 'screen', 'batch', 'finalize'])
