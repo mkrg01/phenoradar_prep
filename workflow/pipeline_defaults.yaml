@@ -7,6 +7,7 @@ work_root: null
 log_root: null
 expression_cache: null
 trait: carnivory
+trait_state_labels: null
 selection:
   species_list: false
   completeness_threshold: 0.5

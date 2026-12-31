@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Plot a fitted time tree with species traits and frozen NCBI taxonomy."""
 import argparse
-from collections import Counter
 from itertools import groupby
+import json
 import logging
 import math
 from pathlib import Path
 
 from common import atomic_writer, read_tsv, write_tsv
-from figure_colors import BINARY_TRAIT_COLORS, MISSING_TRAIT_COLOR, MISSING_TRAIT_EDGE_COLOR
+from figure_colors import (BINARY_TRAIT_COLORS, MISSING_TRAIT_COLOR, MISSING_TRAIT_EDGE_COLOR,
+                           normalize_trait_state_labels)
 from infer_phylogeny import read_tree
 from sample_identity import species_id
 from species_traits import read_species_traits
@@ -21,7 +22,8 @@ TIP_FIELDS = ["plot_row", "species", "scientific_name", "taxid", "order", "famil
               "trait", "trait_state", "trait_label"]
 
 
-def tip_annotations(tips, samples, taxonomy, traits, trait):
+def tip_annotations(tips, samples, taxonomy, traits, trait, trait_state_labels=None):
+    labels = {**TRAIT_LABELS, **(normalize_trait_state_labels(trait_state_labels) or {})}
     _, manifest = load_samples(samples)
     values = read_species_traits(traits, trait)
     db = Taxonomy(taxonomy)
@@ -38,7 +40,7 @@ def tip_annotations(tips, samples, taxonomy, traits, trait):
             rows.append(dict(plot_row=i, species=tip.name, scientific_name=sample["scientific_name"],
                              taxid=sample["taxid"], order=lineage.get("order", (None, ""))[1],
                              family=lineage.get("family", (None, ""))[1], trait=trait,
-                             trait_state=state, trait_label=TRAIT_LABELS[state]))
+                             trait_state=state, trait_label=labels[state]))
     finally:
         db.db.close()
     return rows
@@ -172,10 +174,10 @@ def draw(internal, terminal, root_age, rows, trait, outdir):
                     name_axes[0].text(0, row["plot_row"], row["scientific_name"],
                                       style="italic", va="center")
 
-            counts = Counter(row["trait_state"] for row in rows)
+            labels = {row["trait_state"]: row["trait_label"] for row in rows}
             handles = [Patch(facecolor=color, edgecolor=MISSING_TRAIT_EDGE_COLOR if state == "" else "none",
-                             linewidth=0.6, label=TRAIT_LABELS[state])
-                       for state, color in TRAIT_COLORS.items() if counts[state]]
+                             linewidth=0.6, label=labels[state])
+                       for state, color in TRAIT_COLORS.items() if state in labels]
             fig.legend(handles=handles, ncol=len(handles), frameon=False,
                        loc="lower right", bbox_to_anchor=(0.976, 0.12 / height), borderaxespad=0,
                        handlelength=0.9, handletextpad=0.45, columnspacing=1)
@@ -186,13 +188,14 @@ def draw(internal, terminal, root_age, rows, trait, outdir):
             plt.close(fig)
 
 
-def plot(tree, ages, samples, taxonomy, traits, trait, outdir):
+def plot(tree, ages, samples, taxonomy, traits, trait, outdir, trait_state_labels=None):
     phy = read_tree(tree)
     tips = list(phy.leaves())
-    rows = tip_annotations(tips, samples, taxonomy, traits, trait)
+    rows = tip_annotations(tips, samples, taxonomy, traits, trait, trait_state_labels)
     internal, terminal, root_age = tree_segments(phy, tips, ages)
     outdir = Path(outdir)
-    draw(internal, terminal, root_age, rows, trait, outdir)
+    title = "Trait" if trait == "C4" and trait_state_labels is not None else trait
+    draw(internal, terminal, root_age, rows, title, outdir)
     write_tsv(outdir / "species_tree.dated.tips.tsv", TIP_FIELDS, rows)
     print(f"Plotted {len(rows):,} tips with {trait} and NCBI taxonomy")
 
@@ -201,4 +204,5 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ["tree", "ages", "samples", "taxonomy", "traits", "trait", "outdir"]:
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--trait-state-labels", type=json.loads, help="JSON mapping from 0 and 1 to figure labels")
     plot(**vars(parser.parse_args()))

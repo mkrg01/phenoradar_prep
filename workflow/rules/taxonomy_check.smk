@@ -13,7 +13,8 @@ rule check_taxonomy:
         samples=lambda wc: f"{PHENOTYPED}/selection/samples.tsv" if wc.phylo_branch == PHYLO_BRANCHES["phenotyped"] else f"{INFERENCE_META}/samples.tsv",
         taxonomy=TAXONOMY_DB,
         code=f"{SCRIPTS}/taxonomy_check.py",
-        helpers=[f"{SCRIPTS}/{name}.py" for name in ("common", "taxonomy_splits", "sample_identity", "phylogeny_outgroup")]
+        helpers=[f"{SCRIPTS}/{name}.py" for name in ("common", "taxonomy_splits", "sample_identity", "phylogeny_outgroup",
+                                                    "figure_colors")]
     output: report=directory(f"{PHYLO_RUN}/taxonomy_check")
     params: settings=taxonomy_options
     conda: "../envs/analysis.yaml"

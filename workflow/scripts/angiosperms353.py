@@ -453,6 +453,7 @@ def exclusion_reason(row, method=None):
 
 
 def plot_support(output, summaries, cutoff):
+    from figure_colors import HISTOGRAM_BAR_COLOR, HISTOGRAM_THRESHOLD_COLOR
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -468,7 +469,7 @@ def plot_support(output, summaries, cutoff):
     columns = min(2, len(ordered))
     panel_rows = (len(ordered) + columns - 1) // columns
     percent = cutoff * 100
-    threshold_style = dict(color='#B22222', linestyle='--', linewidth=0.75)
+    threshold_style = dict(color=HISTOGRAM_THRESHOLD_COLOR, dashes=(2.4, 1.8), linewidth=0.75)
     style = {
         'svg.fonttype': 'none',
         'pdf.fonttype': 42,
@@ -497,7 +498,7 @@ def plot_support(output, summaries, cutoff):
             if unassessed:
                 caption += f', {unassessed:,} unassessed'
             ax.hist([float(row['registered_support']) * 100 for row in assessed],
-                    bins=range(0, 101, 5), color='#808080')
+                    bins=range(0, 101, 5), color=HISTOGRAM_BAR_COLOR, rwidth=0.94)
             ax.axvline(float(percent), **threshold_style)
             ax.set(xlim=(0, 100), xticks=range(0, 101, 20))
             ax.set_title(rank.capitalize(), loc='left', fontsize=9, fontweight='bold', pad=15)
@@ -507,7 +508,7 @@ def plot_support(output, summaries, cutoff):
             ax.yaxis.set_major_formatter(StrMethodFormatter('{x:,.0f}'))
             ax.tick_params(length=2.5, width=0.55, labelsize=8, labelbottom=index >= len(ordered) - columns)
         fig.supxlabel('Votes supporting the reported taxon (%)', fontsize=9)
-        fig.supylabel('Number of runs', fontsize=9)
+        fig.supylabel('No. of runs', fontsize=9)
         guide = Line2D([], [], label=f'{percent.normalize():f}% threshold', **threshold_style)
         fig.legend(handles=[guide], loc='outside upper right', frameon=False)
         try:

@@ -415,7 +415,9 @@ rule plot_dated_species_tree:
         svg=f"{PHYLO_RUN}/dating/species_tree.dated.svg",
         png=f"{PHYLO_RUN}/dating/species_tree.dated.png",
         tips=f"{PHYLO_RUN}/dating/species_tree.dated.tips.tsv"
-    params: outdir=f"{PHYLO_RUN}/dating", trait=PHY["trait"]
+    params:
+        outdir=f"{PHYLO_RUN}/dating", trait=PHY["trait"],
+        trait_state_labels=json.dumps(config.get("trait_state_labels"))
     conda: "../envs/analysis.yaml"
     threads: 1
     resources: mem_mb=1000
@@ -423,4 +425,5 @@ rule plot_dated_species_tree:
     shell:
         "{PYTHON:q} {input.code:q} --tree {input.tree:q} --ages {input.ages:q} --samples {input.samples:q} "
         "--taxonomy {input.taxonomy:q} --traits {input.traits:q} "
+        "--trait-state-labels {params.trait_state_labels:q} "
         "--trait {params.trait:q} --outdir {params.outdir:q} > {log:q} 2>&1"

@@ -187,6 +187,7 @@ def export_analysis(analysis, outdir=None):
             tips = dated.with_suffix(".tips.tsv")
             plot(target_tree, target / "species_metadata.tsv", target / "summary.json",
                  target, samples=stage / "metadata/samples.tsv",
+                 trait_state_labels=manifest["pipeline"].get("trait_state_labels"),
                  dated_tree=consume(dated) if dated.is_file() else None,
                  taxonomy_tips=consume(tips) if tips.is_file() else None)
             pair_tables[branch] = target / "species_metadata.tsv"

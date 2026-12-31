@@ -25,6 +25,27 @@ def test_config_and_optional_tool_defaults_cover_supported_keys():
     validate_keys({"run_name": "c4_run1"})
 
 
+@pytest.mark.parametrize("mapping", ['{0: "C₃", 1: "C₄"}', '{"0": "C₃", "1": "C₄"}'])
+def test_figure_labels_use_string_state_ids_in_frozen_config(tmp_path, mapping):
+    from phase_config import read_yaml
+
+    path = tmp_path / "analysis.yaml"
+    path.write_text(f"trait_state_labels: {mapping}\n")
+    config = read_yaml(path)
+    validate_keys(config)
+    assert config["trait_state_labels"] == {"0": "C₃", "1": "C₄"}
+    assert json.loads(json.dumps(config)) == config
+
+
+@pytest.mark.parametrize("value", [
+    ["a", "b"], {}, {0: "a"}, {0: "a", 2: "b"}, {False: "a", True: "b"},
+    {0: "a", "0": "b", 1: "c"}, {0: " ", 1: "b"}, {0: "a", 1: " a "}, {0: "a", 1: 1},
+])
+def test_invalid_trait_state_labels(value):
+    with pytest.raises(ValueError, match="trait_state_labels"):
+        validate_keys({"trait_state_labels": value})
+
+
 @pytest.mark.parametrize("base_key,override_key", [
     ("temporary_directory", "scratch_root"),
     ("scratch_root", "temporary_directory"),

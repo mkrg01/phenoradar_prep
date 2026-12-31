@@ -24,7 +24,7 @@ checkpoint select_metadata:
         taxonomy=TAXONOMY_DB,
         subset=[SPECIES_LIST] if config["selection"]["species_list"] else [],
         code=f"{SCRIPTS}/prepare_metadata.py",
-        common=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/sample_identity.py"]
+        common=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/sample_identity.py", f"{SCRIPTS}/figure_colors.py"]
     output:
         samples=f"{INFERENCE_META}/samples.tsv",
         all_metadata=f"{INFERENCE_META}/metadata_all.tsv",

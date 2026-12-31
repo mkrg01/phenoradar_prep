@@ -1,7 +1,8 @@
 """Accepted configuration keys, including optional tool-specific overrides."""
 KEYS = {
     "": "run_name selection translation odb alignment kegg phylogeny storage "
-        "trait exclude_species input_root build_manifest translation_cache expression_cache output_root work_root log_root taxonomy_db",
+        "trait trait_state_labels exclude_species input_root build_manifest translation_cache expression_cache "
+        "output_root work_root log_root taxonomy_db",
     "storage": "keep_intermediates temporary_directory compact_logs max_bytes max_inodes interval_seconds "
                "scratch_min_free_bytes scratch_min_free_inodes scratch_max_bytes scratch_max_inodes "
                "scratch_reserve_bytes scratch_reserve_inodes allow_shared_scratch "
@@ -82,6 +83,8 @@ def validate_keys(config):
         raise ValueError("odb.chunk_size must be a positive integer")
     if not isinstance(odb.get("cache_dir", "resources/odb_cache"), str) or not odb.get("cache_dir", "resources/odb_cache").strip():
         raise ValueError("odb.cache_dir must be a directory")
+    from figure_colors import normalize_trait_state_labels
+    normalize_trait_state_labels(config.get("trait_state_labels"))
     if "trait" in config:
         trait = config["trait"]
         if not isinstance(trait, str) or not trait.strip():

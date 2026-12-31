@@ -14,7 +14,7 @@ from contrast_metadata import (BLOCK_COLUMN, BLOCK_SUMMARY_TREE, CIRCULAR_SUFFIX
 from expanded_pair_clades import COLUMN, clade_roots
 from figure_colors import (
     BINARY_TRAIT_COLORS, CONTRAST_PAIR_COLOR, PHYLOGENETIC_BLOCK_BACKGROUND,
-    PHYLOGENETIC_BLOCK_COLOR,
+    PHYLOGENETIC_BLOCK_COLOR, normalize_trait_state_labels,
 )
 from plot_circular_block_tree import LABEL_SIZE, TIP_LABEL_ID, draw_circular_tree
 from plot_phylogenetic_block_summary import draw_block_summary, draw_rectangular_scale
@@ -128,7 +128,8 @@ def save_tree_figure(fig, outdir, stem):
         (output / f"{stem}_id.{extension}").unlink(missing_ok=True)
 
 
-def plot(tree, metadata, summary, outdir, samples=None, expanded=True, dated_tree=None, taxonomy_tips=None):
+def plot(tree, metadata, summary, outdir, samples=None, expanded=True, dated_tree=None, taxonomy_tips=None,
+         trait_state_labels=None):
     """Draw block phylograms and a block summary.
 
     Accept expanded for callers of the former two-mode renderer.
@@ -142,6 +143,7 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=True, dated_tre
     from matplotlib.textpath import TextToPath
     from ete4 import Tree
     info = json.loads(Path(summary).read_text())
+    labels = normalize_trait_state_labels(trait_state_labels)
     stem = PHYLOGENETIC_BLOCK_TREE
     circular_stem = stem + CIRCULAR_SUFFIX
     metadata_rows = canonical_rows(read_tsv(metadata), trait_clades=True)
@@ -201,9 +203,13 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=True, dated_tre
     if "" in states or len(state_order) > 2 or not set(states) <= set(state_order):
         raise ValueError("plot requires at most two observed trait states matching the recorded state order")
     colors = dict(zip(state_order, BINARY_TRAIT_COLORS.values()))
-    labels = {state: info.get("trait_labels", {}).get(state, state) for state in states}
+    if labels is None:
+        legacy = info.get("trait_labels", {})
+        labels = {state: f"{info['trait']} = {legacy.get(state, state)}" for state in states}
+    elif not set(states) <= labels.keys():
+        raise ValueError("trait_state_labels requires binary trait states 0 and 1")
     tip_colors = {node: colors[rows[node.name][info["trait"]]] for node in tips}
-    headings = {state: (f"{info['trait']} = {labels[state]}", colors[state]) for state in states}
+    headings = {state: (labels[state], colors[state]) for state in states}
     trait_legend = [headings[state] for state in states]
     distance = {phy: 0.0}
     for node in phy.traverse("preorder"):
@@ -364,4 +370,5 @@ if __name__ == "__main__":
     parser.add_argument("--expanded", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--dated-tree", help="Use a matching dated species tree for plotted branch lengths")
     parser.add_argument("--taxonomy-tips", help="Use the family column of a matching dated-tree tips TSV")
+    parser.add_argument("--trait-state-labels", type=json.loads, help="JSON mapping from 0 and 1 to figure labels")
     plot(**vars(parser.parse_args()))

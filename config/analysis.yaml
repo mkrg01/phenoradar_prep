@@ -6,6 +6,7 @@ inputs:
   rooting_guide: null  # Optional rooted Newick with species or sample IDs for automatic rooting.
   fossil_calibration_map: null  # Optional reviewed AngioCal fossil ID to tree-tip mapping.
 trait: C4  # Trait-table column; use C4 when a C4 column is provided.
+trait_state_labels: null  # Optional figure labels, e.g. {0: "C₃", 1: "C₄"}. Keep null for numeric states.
 taxonomy_screen:
   enabled: auto  # Exclude discordant runs when the database has evidence. true requires it.
   max_registered_support: null  # Use the build cutoff or set a fraction between 0 and 1.

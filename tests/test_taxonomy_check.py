@@ -6,12 +6,13 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 
 import pytest
 import yaml
 
 from common import read_tsv, sha256, write_json, write_tsv
-from taxonomy_check import Taxonomy, check, parse_tree, validate_settings
+from taxonomy_check import Taxonomy, check, parse_tree, plot_rank, spread_labels, validate_settings
 
 ROOT = Path(__file__).resolve().parents[1]
 NAMES = ["A_one", "A_query", "A_three", "A_two", "B_five", "B_four", "B_one", "B_three", "B_two", "Outgroup"]
@@ -50,8 +51,57 @@ def check_inputs(tmp_path):
     return dict(tree=tree, tree_qc=folder/"species_tree.json", samples=samples, taxonomy=taxonomy)
 
 
+@pytest.mark.parametrize("labels", [None, {"0": "C₃", "1": "C₄"}])
+def test_dated_tree_legend_matches_tip_labels_and_preserves_states(check_inputs, tmp_path, labels):
+    from plot_dated_tree import plot
+
+    tree, ages, traits = [tmp_path / name for name in ("dated.nwk", "ages.tsv", "traits.tsv")]
+    tree.write_text("((A_one:1,A_two:1)X:1,(B_one:1,B_two:1)Y:1)Root;")
+    ages.write_text("node\tage_ma\nRoot\t2\nX\t1\nY\t1\n")
+    traits.write_text("species\tC4\nA_one\t0\nA_two\t1\nB_one\t1\nB_two\t\n")
+    plot(tree, ages, check_inputs["samples"], check_inputs["taxonomy"], traits, "C4", tmp_path,
+         trait_state_labels=labels)
+    rows = read_tsv(tmp_path / "species_tree.dated.tips.tsv")
+    assert [row["trait_state"] for row in rows] == ["0", "1", "1", ""]
+    expected = {**(labels or {"0": "0", "1": "1"}), "": "Missing"}
+    assert {row["trait_state"]: row["trait_label"] for row in rows} == expected
+    svg = (tmp_path / "species_tree.dated.svg").read_text()
+    assert all(f">{label}<" in svg for label in expected.values())
+
+
 def run_check(inputs, out, **settings):
     return check(**inputs, outdir=out, settings={"ranks": ["family"], **settings})
+
+
+def test_label_spacing_centers_clusters_and_preserves_order():
+    assert spread_labels([], 100, 10) == []
+    assert spread_labels([10, 50, 90], 100, 10) == [10, 50, 90]
+    assert spread_labels([0, 1, 49, 51, 99, 100], 100, 10) == [5, 15, 45, 55, 85, 95]
+
+
+@pytest.mark.parametrize("number", [0, 4, 80])
+def test_rank_track_preserves_all_tips_and_separates_flagged_names(tmp_path, number):
+    from ete4 import Tree
+
+    names = [f"tip{i}" for i in range(512)]
+    tree = Tree("(" + ",".join(names) + ");", parser=9)
+    samples = {name: dict(scientific_name=f"Plant {i // 2}", run=f"Run{i}") for i, name in enumerate(names)}
+    events = [{"species": name} for name in names[:number:2]]
+    protected = [{"protected_tips": ";".join(names[1:number:2])}] if number else []
+    path = tmp_path / "family"
+    plot_rank(tree, set(names[:100]), events, protected, path, samples=samples)
+    svg = ET.parse(path / "tree.svg")
+    labels = [el.text for el in svg.findall(".//{*}text")]
+    assert {"Family", f"Isolated mismatch ({number // 2})", f"Clustered mismatch ({number // 2})",
+            f"Not flagged ({100 - number})", "Unassigned (412)"} <= set(labels)
+    assert [s for s in labels if s.startswith("Run")] == [f"Run{i}" for i in range(number)]
+    assert [s for s in labels if s.startswith("Plant")] == [f"Plant {i // 2}" for i in range(number)]
+    assert svg.find(".//*[@id='taxonomy_status']") is not None
+    positions = [float(svg.find(f".//*[@id='taxon_{i}']/{{*}}text").get("y")) for i in range(number)]
+    assert all(b - a >= 10 for a, b in zip(positions, positions[1:]))
+    height = float(svg.getroot().get("viewBox").split()[-1])
+    assert all(34 < y < height - 10 for y in positions)
+    assert (path / "tree.pdf").read_bytes().startswith(b"%PDF")
 
 
 def test_roles_and_report_replacement(check_inputs, tmp_path):
@@ -69,6 +119,9 @@ def test_roles_and_report_replacement(check_inputs, tmp_path):
     assert len(read_tsv(out / "excluded_samples.tsv")) == 2
     assert (out / "ranks/family/tree.pdf").stat().st_size > 1000
     assert (out / "ranks/family/tree.svg").stat().st_size > 1000
+    texts = [el.text for el in ET.parse(out / "ranks/family/tree.svg").findall(".//{*}text")]
+    assert "A query" in texts and "A one" not in texts
+    assert "Isolated mismatch (1)" in texts and "Not flagged (9)" in texts
     run_check(check_inputs, out, exclude_ranks=[])
     assert not read_tsv(out / "excluded_samples.tsv")
     assert not (out / "ranks").exists()

@@ -536,7 +536,7 @@ class Export:
         (self.stage / ".ko_genes.sqlite").unlink()
 
 
-def export_contrast(job, branch, trait, seed):
+def export_contrast(job, branch, trait, seed, trait_state_labels=None):
     from contrast_pairs import from_tree
     from plot_contrast_tree import plot
     samples = job.input(job.source / CONTRAST_BRANCHES[branch])
@@ -556,12 +556,14 @@ def export_contrast(job, branch, trait, seed):
     dated_tree = job.input(dated) if dated.is_file() else None
     tips = dated.with_suffix(".tips.tsv")
     plot(clade_tree, out / "species_metadata.tsv", out / "summary.json", out, samples=samples,
+         trait_state_labels=trait_state_labels,
          dated_tree=dated_tree, taxonomy_tips=job.input(tips) if tips.is_file() else None)
     job.counts[f"{branch}_contrast"] = {k: report[k] for k in
                                        ["source_species", "retained_species", "observed_species", "contrast_pairs"]}
 
 
-def export(source, exclusions, outdir=None, traits=None, contrast_trait="C4", seed=RANDOM_SEED, defer_derived=False):
+def export(source, exclusions, outdir=None, traits=None, contrast_trait="C4", seed=RANDOM_SEED,
+           defer_derived=False, trait_state_labels=None):
     exclusions = validate_exclusions(exclusions)
     source = Path(source).resolve()
     requested_out = Path(outdir) if outdir else source / "filtered"
@@ -588,7 +590,7 @@ def export(source, exclusions, outdir=None, traits=None, contrast_trait="C4", se
             print(f"{name}: {section['status']}", flush=True)
             if section["status"] == "ready":
                 if name.endswith("_contrast"):
-                    export_contrast(job, name.removesuffix("_contrast"), contrast_trait, seed)
+                    export_contrast(job, name.removesuffix("_contrast"), contrast_trait, seed, trait_state_labels)
                 elif name == "phylogeny":
                     from filter_species_phylogeny import export_phylogeny
                     export_phylogeny(job)
@@ -632,6 +634,8 @@ def export(source, exclusions, outdir=None, traits=None, contrast_trait="C4", se
                                 "alignment_columns": "unchanged, including columns left all-gap",
                                 "protein_files": "symlinks to retained species files; keep original results available",
                                 "phylogenies": "pruned derivatives only; no inference/support/calibration refitting"}}
+        if trait_state_labels is not None:
+            summary["contrast"]["trait_state_labels"] = trait_state_labels
         write_json(stage / "manifest.json", summary)
         # Restore the previous complete export if publication itself fails.
         backup = Path(tmp) / "previous"
@@ -653,6 +657,7 @@ def main():
     parser.add_argument("--outdir")
     parser.add_argument("--traits")
     parser.add_argument("--contrast-trait", default="C4")
+    parser.add_argument("--trait-state-labels", type=json.loads, help="JSON mapping from 0 and 1 to figure labels")
     parser.add_argument("--seed", type=int, default=RANDOM_SEED)
     parser.add_argument("--defer-derived", action="store_true", help="Recompute OG alignments and functional annotations on the final cohort")
     parser.add_argument("--exclude-species", default="[]", help="JSON list of exact species IDs")

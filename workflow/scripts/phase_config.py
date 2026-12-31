@@ -17,6 +17,9 @@ def read_yaml(path):
         raise ValueError(f"configuration must be a mapping: {path}")
     if "storage" in value:
         value["storage"] = normalize_storage_directory(value["storage"])
+    if "trait_state_labels" in value:
+        from figure_colors import normalize_trait_state_labels
+        value["trait_state_labels"] = normalize_trait_state_labels(value["trait_state_labels"])
     return without_trait_encoding(value)
 
 

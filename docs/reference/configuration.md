@@ -55,6 +55,7 @@ Unset unused paths with `null`. Disable branches that require omitted inputs.
 | --- | --- |
 | `build` | Completed build or portable database, overridden by `--build` |
 | `inputs.species_trait`, `trait` | [Trait table and column](inputs.md#traits) |
+| `trait_state_labels` | Optional display names for states 0 and 1 in tree figures |
 | `inputs.species_list`, `exclude_species` | [Sample inclusion and exclusion](inputs.md#species-selection) |
 | `selection.completeness_threshold` | Minimum analysis fraction (default 0.5) |
 | `taxonomy_screen.enabled` | `auto` applies stored votes if present, `true` requires them, `false` skips them |
@@ -62,6 +63,23 @@ Unset unused paths with `null`. Disable branches that require omitted inputs.
 | `inputs.fossil_calibration_map` | Reviewed [fossil placements](../methods/dating.md#review-fossil-placements) |
 | `inputs.rooting_guide` | Optional rooted Newick for [automatic rooting](../methods/phylogeny.md#rooting) |
 | `execution` | [Resources](../guide/resources.md) for this analysis |
+
+### Trait labels in figures
+
+Set `trait_state_labels` next to `trait` in `config/analysis.yaml`. For example,
+if your table codes C₃ as 0 and C₄ as 1, use
+
+```yaml
+trait: C4
+trait_state_labels: {0: "C₃", 1: "C₄"}
+```
+
+Both names appear verbatim in the dated tree and phylogenetic block legends
+for observed states. The block summary uses them for the count columns and
+the representative heading. The dated tree tips TSV records the display name
+in `trait_label` and keeps the original value in `trait_state`. Missing values
+still appear as `Missing`. Set `trait_state_labels: null` (the default) to keep
+numeric labels. The names do not affect pairing, counts or colors.
 
 ## Optional analyses and exports
 

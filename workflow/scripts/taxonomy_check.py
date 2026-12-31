@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Screen unrooted species-tree splits against a frozen taxonomy."""
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from functools import lru_cache
+from itertools import groupby
 import json
 import math
 from pathlib import Path
@@ -118,47 +119,123 @@ def parse_tree(text, allowed, exact=False):
     return tree
 
 
-def plot_rank(tree, labels, events, protected, path):
-    """A compact cladogram in source tip order. Branch depth is topological."""
+def spread_labels(positions, height, gap):
+    """Fit ordered labels to the track with a minimum gap and minimal squared displacement."""
+    # Subtract the required spacing, then pool adjacent out-of-order groups.
+    groups = []
+    for i, position in enumerate(positions):
+        mean, count = position - i * gap, 1
+        while groups and groups[-1][0] > mean:
+            previous, size = groups.pop()
+            mean = (mean * count + previous * size) / (count + size)
+            count += size
+        groups.append((mean, count))
+    first = gap / 2
+    last = height - (len(positions) - 0.5) * gap
+    offsets = (min(last, max(first, mean)) for mean, size in groups for _ in range(size))
+    return [offset + i * gap for i, offset in enumerate(offsets)]
+
+
+def cladogram_segments(tree, tips, left, width, pitch):
+    """Align all tips to the right and separate closely spaced twigs for lighter rendering."""
+    depth, y = {}, {tip: (i + 0.5) * pitch for i, tip in enumerate(tips)}
+    for node in tree.traverse("postorder"):
+        depth[node] = 0 if node.is_leaf else 1 + max(depth[c] for c in node.children)
+        if not node.is_leaf:
+            y[node] = (y[node.children[0]] + y[node.children[-1]]) / 2
+    x = {node: left + width * (1 - d / depth[tree]) for node, d in depth.items()}
+    main, fine = [], []
+    for node in depth:
+        low, high = (y[node], y[node]) if node.is_leaf else (y[node.children[0]], y[node.children[-1]])
+        lines = fine if pitch < 2 and high - low < 2 else main
+        if not node.is_leaf:
+            lines.append([(x[node], low), (x[node], high)])
+        if not node.is_root:
+            lines.append([(x[node.up], y[node]), (x[node], y[node])])
+    return main, fine
+
+
+def plot_rank(tree, labels, events, protected, path, samples=None):
+    """Draw a tip-aligned cladogram in tree order. All distances here are in points."""
+    import matplotlib as mpl
+    from matplotlib.collections import LineCollection, PolyCollection
     from matplotlib.figure import Figure
-    from matplotlib.collections import LineCollection
-    from matplotlib.lines import Line2D
+    from matplotlib.font_manager import FontProperties
+    from matplotlib.patches import Patch
+    from matplotlib.textpath import TextToPath
+    from figure_colors import TAXONOMY_COLORS as colors, TAXONOMY_LABELS
+
     candidates = {e["species"] for e in events}
     grouped = {n for g in protected for n in g["protected_tips"].split(";")}
-    colors = {"Candidate": "#bd392c", "Protected": "#087b82", "Other": "#85929d", "Missing": "#dddde0"}
-    fig = Figure(figsize=(11, min(60, max(5, len(labels) * 0.18))))
-    ax = fig.subplots()
-    depth, pos, lines = {}, {}, []
-    for node in tree.traverse("preorder"):
-        depth[node] = 0 if node.is_root else depth[node.up] + 1
-    order = list(tree.leaves())
-    for i, tip in enumerate(order):
-        pos[tip] = -i
-    for node in tree.traverse("postorder"):
-        if not node.is_leaf:
-            y = [pos[c] for c in node.children]
-            pos[node] = (min(y) + max(y)) / 2
-            lines.append([(depth[node], min(y)), (depth[node], max(y))])
-        if not node.is_root:
-            lines.append([(depth[node.up], pos[node]), (depth[node], pos[node])])
-    ax.add_collection(LineCollection(lines, colors="#adb6c2", linewidths=0.45))
-    tip_color = []
-    for tip in order:
-        name = tip.name
-        kind = ("Candidate" if name in candidates else "Protected" if name in grouped else
-                "Other" if name in labels else "Missing")
-        if kind in ("Candidate", "Protected") or len(order) <= 100:
-            ax.annotate(name, (depth[tip], pos[tip]), xytext=(4, 0), textcoords="offset points",
-                        va="center", color=colors[kind], fontsize=7)
-        tip_color.append(colors[kind])
-    ax.scatter([depth[t] for t in order], [pos[t] for t in order], c=tip_color, s=6, linewidths=0)
-    ax.legend(handles=[Line2D([], [], marker="o", linestyle="", color=color, label=k)
-                       for k, color in colors.items()], ncol=4, loc="lower left", bbox_to_anchor=(0, 1))
-    ax.set_axis_off()
-    ax.set_title(path.name, loc="right")
-    path.mkdir(parents=True)
-    for ext in ("pdf", "svg"):
-        fig.savefig(path / ("tree." + ext), bbox_inches="tight")
+    tips = list(tree.leaves())
+    states = ["Candidate" if t.name in candidates else "Protected" if t.name in grouped else
+              "Other" if t.name in labels else "Missing" for t in tips]
+    counts = Counter(states)
+    names = [samples[t.name]["scientific_name"] if samples else t.name for t in tips]
+    repeats = Counter(names)
+    flagged = [i for i, state in enumerate(states) if state in ("Candidate", "Protected")]
+    suffixes = {i: samples[tips[i].name]["run"] if samples and repeats[names[i]] > 1 else ""
+                for i in flagged}
+
+    # Use every tip, including those missing the rank, to size the status track.
+    gap = 10.5
+    height = max(96, min(558, len(tips) * 8.5), gap * len(flagged))
+    pitch = height / len(tips)
+    positions = [(i + 0.5) * pitch for i in flagged]
+    targets = spread_labels(positions, height, gap)
+    font = FontProperties(family="DejaVu Sans", size=7.6, style="italic" if samples else "normal")
+    upright = FontProperties(family="DejaVu Sans", size=7)
+    measure = TextToPath()
+    widths = {i: measure.get_text_width_height_descent(names[i], font, False)[0] for i in flagged}
+    text_width = max((widths[i] + (4 + measure.get_text_width_height_descent(suffixes[i], upright, False)[0]
+                                   if suffixes[i] else 0)
+                      for i in flagged), default=0)
+    margin, track, top = 12, 9, 34
+    leaders = 38 if flagged else 0
+    tree_width = max(260, 504 - 2 * margin - 4 - track - leaders - text_width)
+    bar = margin + tree_width + 4
+    label_x = bar + track + leaders
+    width = label_x + text_width + margin
+    total = top + height + margin
+
+    with mpl.rc_context({"pdf.fonttype": 42, "svg.fonttype": "none", "text.parse_math": False,
+                         "font.family": "DejaVu Sans", "text.color": "#202020"}):
+        fig = Figure(figsize=(width / 72, total / 72))
+        ax = fig.add_axes([0, 0, 1, 1], xlim=(0, width), ylim=(height + margin, -top))
+        ax.set_axis_off()
+        ax.text(margin, -19, path.name.capitalize(), fontsize=9, weight="bold", va="center")
+        handles = [Patch(facecolor=color, label=f"{TAXONOMY_LABELS[state]} ({counts[state]:,})")
+                   for state, color in colors.items()]
+        ax.legend(handles=handles, loc="center right", bbox_to_anchor=(width - margin, -19),
+                  bbox_transform=ax.transData, frameon=False, ncol=4, fontsize=7.5,
+                  handlelength=1, handletextpad=0.5, columnspacing=1.5, borderaxespad=0, borderpad=0)
+        branches, fine = cladogram_segments(tree, tips, margin, tree_width, pitch)
+        if fine:
+            ax.add_collection(LineCollection(fine, colors="#B9BEC1", linewidths=min(0.25, pitch * 0.38),
+                                             gid="terminal_branches"))
+        ax.add_collection(LineCollection(branches, colors="#71777B", linewidths=0.32 if fine else 0.5,
+                                         gid="cladogram"))
+        cells, fills = [], []
+        start = 0
+        for state, run in groupby(states):
+            end = start + sum(1 for _ in run)
+            cells.append([(bar, start * pitch), (bar + track, start * pitch),
+                          (bar + track, end * pitch), (bar, end * pitch)])
+            fills.append(colors[state])
+            start = end
+        ax.add_collection(PolyCollection(cells, facecolors=fills, edgecolors="none", antialiaseds=False,
+                                         gid="taxonomy_status"))
+        for i, source_y, target_y in zip(flagged, positions, targets):
+            color = colors[states[i]]
+            ax.plot([bar + track, bar + track + 4, label_x - 7, label_x - 3],
+                    [source_y, source_y, target_y, target_y], color=color, lw=0.5)
+            ax.text(label_x, target_y, names[i], fontproperties=font, va="center", color=color,
+                    gid=f"taxon_{i}")
+            if suffixes[i]:
+                ax.text(label_x + widths[i] + 4, target_y, suffixes[i], fontproperties=upright, va="center")
+        path.mkdir(parents=True)
+        for ext in ("pdf", "svg"):
+            fig.savefig(path / ("tree." + ext), facecolor="white")
 
 
 def check(tree, tree_qc, samples, taxonomy, outdir, settings=None):
@@ -223,7 +300,7 @@ def check(tree, tree_qc, samples, taxonomy, outdir, settings=None):
                           else "protected" if rank in shields[n] else statuses[labels[n][0]])
                 rank_rows.append(dict(species=n, rank=rank, status=status))
             if settings["plots"]:
-                plot_rank(source, labels, events, saved, stage / "ranks" / rank)
+                plot_rank(source, labels, events, saved, stage / "ranks" / rank, samples=species)
         write_tsv(stage / "taxon_results.tsv", [
             "rank", "focal_taxid", "focal_taxon", "tips", "species_count", "status", "distance",
             "tied_splits", "min_matching_species", "min_matching_tips", "min_jaccard",

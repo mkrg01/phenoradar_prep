@@ -137,7 +137,8 @@ def test_incompatible_dated_tree_is_rejected(tmp_path, dated_text, message):
         use_dated_lengths(tree, dated)
 
 
-def test_tree_labels_keep_accessions_upright_and_label_each_block_once(tmp_path, monkeypatch):
+@pytest.mark.parametrize("state_labels", [None, {0: "C₃", 1: "C₄"}])
+def test_tree_labels_keep_accessions_upright_and_label_each_block_once(tmp_path, monkeypatch, state_labels):
     tree = tmp_path / "tree.nwk"
     tree.write_text("((sample_A:1,sample_B:1):1,(sample_C:1,sample_D:1):1);")
     metadata, samples, summary = [tmp_path / name for name in ["metadata.tsv", "samples.tsv", "summary.json"]]
@@ -192,11 +193,18 @@ def test_tree_labels_keep_accessions_upright_and_label_each_block_once(tmp_path,
             close(figure)
 
     monkeypatch.setattr(plt, "close", check_and_close)
-    plot(tree, metadata, summary, tmp_path, samples=samples)
+    plot(tree, metadata, summary, tmp_path, samples=samples, trait_state_labels=state_labels)
     assert figures == [True]
+    expected = ("C₃", "C₄") if state_labels else ("C4 = 0", "C4 = 1")
+    summary_svg = (tmp_path / "phylogenetic_block_tree_summary.svg").read_text()
+    assert all(color in summary_svg for color in ("#777777", "#f3f3f3"))
+    assert f">Representative ({expected[1]})<" in summary_svg
+    assert all(f">{label}<" in summary_svg for label in expected)
     ns = "{http://www.w3.org/2000/svg}"
     for layout in ("", "_circular"):
         svg = (tmp_path / f"phylogenetic_block_tree{layout}.svg").read_text()
+        assert all(color in svg for color in ("#be5a27", "#777777", "#f3f3f3"))
+        assert all(f">{label}<" in svg for label in expected)
         assert svg.count(">Block 9<") == 1
         assert ">Contrasting sister-clade pair<" in svg
         assert ">Contrast pair<" not in svg

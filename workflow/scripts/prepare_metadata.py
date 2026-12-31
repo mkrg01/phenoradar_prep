@@ -8,11 +8,46 @@ from pathlib import Path
 import pandas as pd
 
 from common import atomic_writer, file_record, now, write_json, write_tsv, existing_product
+from figure_colors import HISTOGRAM_BAR_COLOR, HISTOGRAM_THRESHOLD_COLOR
 from sample_identity import annotate, select_samples
 
 RANKS = ["kingdom", "phylum", "class", "order", "family", "genus"]
 COUNTS = ["busco_cds_single", "busco_cds_duplicated", "busco_cds_fragmented",
           "busco_cds_missing", "busco_cds_total"]
+
+
+def plot_completeness(percentages, threshold, destination):
+    """Plot nonmissing marker percentages before filtering, retaining the bin for 100%."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import MaxNLocator, StrMethodFormatter
+
+    cutoff = threshold * 100
+    with plt.rc_context({"svg.fonttype": "none", "font.size": 7, "axes.linewidth": 0.55,
+                         "font.sans-serif": ["Arial", "Liberation Sans", "DejaVu Sans"],
+                         "axes.spines.top": False, "axes.spines.right": False}):
+        fig, ax = plt.subplots(figsize=(89 / 25.4, 52 / 25.4), layout="constrained")
+        try:
+            counts, _, _ = ax.hist(percentages, bins=range(102), color=HISTOGRAM_BAR_COLOR, rwidth=0.94)
+            ax.set(xlim=(0, 101), ylim=(0, max(1, counts.max()) * 1.17), xticks=range(0, 101, 20),
+                   xlabel="Marker completeness (%)", ylabel="No. of runs")
+            ax.yaxis.set_major_locator(MaxNLocator(nbins=5, integer=True))
+            ax.yaxis.set_major_formatter(StrMethodFormatter("{x:,.0f}"))
+            ax.tick_params(length=2.5, width=0.55, labelsize=6.5, pad=2.4)
+            ax.axvline(cutoff, color=HISTOGRAM_THRESHOLD_COLOR, linewidth=0.75, dashes=(2.4, 1.8), zorder=3)
+            # Put the count on the opposite side from the cutoff for thresholds near either edge.
+            left = cutoff < 50
+            ax.annotate(f"{cutoff:g}% threshold", (cutoff, 0.95), xycoords=ax.get_xaxis_transform(),
+                        xytext=(4 if left else -4, 0), textcoords="offset points",
+                        ha="left" if left else "right", va="center", fontsize=6.6,
+                        color=HISTOGRAM_THRESHOLD_COLOR)
+            ax.text(0.98 if left else 0.02, 0.95, f"n = {len(percentages):,}", transform=ax.transAxes,
+                    ha="right" if left else "left", va="center", fontsize=6.6)
+            with atomic_writer(destination, "wb") as handle:
+                fig.savefig(handle, format="svg")
+        finally:
+            plt.close(fig)
 
 
 def prepare(metadata, busco, cds_dir, quant_dir, taxonomy_db, outdir,
@@ -129,19 +164,7 @@ def prepare(metadata, busco, cds_dir, quant_dir, taxonomy_db, outdir,
     write_tsv(out / "samples.tsv", list(samples[0]), samples)
     with atomic_writer(out / "species_high_busco.txt") as handle:
         handle.write("\n".join(sorted(set(selected["species"]))) + "\n")
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-    from matplotlib.ticker import MaxNLocator
-    fig, ax = plt.subplots(figsize=(6, 4))
-    ax.hist(joined["busco_percent"].dropna(), bins=range(102), color="grey")
-    ax.axvline(threshold * 100, color="red", linestyle="--", label=f"Threshold: {threshold * 100:g}%")
-    ax.set(xlabel="BUSCO completeness (%)", ylabel="Number of samples")
-    ax.yaxis.set_major_locator(MaxNLocator(integer=True))
-    ax.legend()
-    fig.tight_layout()
-    fig.savefig(out / "busco_completeness.svg")
-    plt.close(fig)
+    plot_completeness(joined["busco_percent"].dropna(), threshold, out / "busco_completeness.svg")
     taxon_key = "species_id" if sample_mode else "species"
     report = {"created_at": now(), "input_runs": len(meta), "input_species": meta[taxon_key].nunique(),
               "selected_runs": len(selected), "selected_species": selected[taxon_key].nunique(),

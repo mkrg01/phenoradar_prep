@@ -516,9 +516,11 @@ def test_screen_config_skips_work_and_replots_exact_cutoff(sample_project):
     assert labels.index('Genus') < labels.index('Family')
     assert labels.count('20% threshold') == 1
     assert labels.count('Votes supporting the reported taxon (%)') == 1
+    assert 'No. of runs' in labels
     assert '1 assessed, 1 discordant, 1 unassessed' in labels
-    thresholds = [path.get('style', '') for path in plot.findall('.//svg:path', ns)
-                  if 'stroke: #b22222' in path.get('style', '')]
+    styles = [path.get('style', '') for path in plot.findall('.//svg:path', ns)]
+    assert any('fill: #596d80' in style for style in styles)
+    thresholds = [style for style in styles if 'stroke: #ac421c' in style]
     assert len(thresholds) == 3 and all('stroke-dasharray' in style for style in thresholds)
     assert read_tsv(src / 'summary.tsv')[0]['status'] == 'discordant'
     assert (root / 'report/taxonomy_summary.tsv').is_file()

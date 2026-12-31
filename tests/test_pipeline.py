@@ -28,6 +28,10 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_selection_and_explicit_run_paths(tiny_inputs, tmp_path):
     out = tmp_path / "metadata"
     prepare(**tiny_inputs, outdir=out)
+    plot = (out / "busco_completeness.svg").read_text()
+    assert ">Marker completeness (%)<" in plot and ">No. of runs<" in plot
+    assert ">n = 4<" in plot and ">50% threshold<" in plot
+    assert "fill: #596d80" in plot and "stroke: #ac421c" in plot
     rows = read_tsv(out / "samples.tsv")
     assert [r["run"] for r in rows] == ["A1", "A2", "B1"]
     assert rows[-1]["species"] == "Beta_sp-X"
@@ -114,6 +118,8 @@ def test_missing_busco_species_are_filtered_and_recorded(tiny_inputs, tmp_path, 
         db.execute("DELETE FROM species WHERE taxid = 42")
     out = tmp_path / "metadata"
     prepare(**tiny_inputs, outdir=out, threshold=threshold)
+    plot = (out / "busco_completeness.svg").read_text()
+    assert ">n = 2<" in plot and f">{100 * threshold:g}% threshold<" in plot
     assert [r["run"] for r in read_tsv(out / "samples.tsv")] == (["B1", "G1"] if threshold == 0 else ["B1"])
     all_rows = read_tsv(out / "metadata_all.tsv")
     assert len(all_rows) == 4

@@ -155,6 +155,17 @@ def test_saved_analysis_export_is_atomic_preserves_sources_and_validates_provena
     with pytest.raises(ValueError, match="already exists"): export_analysis(saved_analysis, output)
 
 
+def test_saved_export_uses_frozen_figure_labels(saved_analysis):
+    path = saved_analysis / "analysis.json"
+    manifest = json.loads(path.read_text())
+    manifest["pipeline"]["trait_state_labels"] = {"0": "Absent", "1": "Present"}
+    write_json(path, manifest)
+    output = saved_analysis.parent / "named"
+    export_analysis(saved_analysis, output)
+    summary = output / "phylogeny/representatives/contrast/phylogenetic_block_tree_summary.svg"
+    assert "Representative (Present)" in summary.read_text()
+
+
 def test_failed_saved_export_publishes_nothing(saved_analysis):
     path = saved_analysis / "phylogeny/representatives/contrast/contrast_pairs.tsv"
     path.write_text(path.read_text().replace("\tA\tB", "\tA\tX"))

@@ -30,7 +30,8 @@ from phase_config import deep_merge, execution_config, execution_settings, merge
 
 TARGETS = ('all','review','alignments','kegg','phylogeny','phylogeny_prepare','taxonomy_check',
            'contrast_pairs','phylogeny_calibrations','timetree')
-ANALYSIS_KEYS = {'build','inputs','taxonomy_screen','trait','selection','alignment','kegg','phylogeny','exclude_species','slurm','execution','storage'}
+ANALYSIS_KEYS = {'build','inputs','taxonomy_screen','trait','trait_state_labels','selection','alignment','kegg',
+                 'phylogeny','exclude_species','slurm','execution','storage'}
 
 
 def settings(root, config, build=None):

@@ -50,6 +50,18 @@ def test_analysis_species_list_is_enabled_by_input_path(dataset_project, mode):
     assert analysis.load(run)['selection'] == report
 
 
+def test_analysis_freezes_figure_labels_as_string_keys(dataset_project):
+    build = imported(dataset_project)
+    config = dataset_project / 'labels.yaml'
+    config.write_text('inputs: {species_trait: null}\ntrait_state_labels: {0: "C₃", 1: "C₄"}\n')
+    run = analysis.prepare(dataset_project, 'labels', config, build)
+    manifest = analysis.load(run)
+    expected = {"0": "C₃", "1": "C₄"}
+    for section in ["config", "pipeline"]:
+        assert manifest[section]["trait_state_labels"] == expected
+    assert yaml.safe_load((run / 'pipeline.yaml').read_text())["trait_state_labels"] == expected
+
+
 def test_analysis_freezes_rooting_guide(dataset_project):
     root = dataset_project
     build = imported(root)

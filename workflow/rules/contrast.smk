@@ -138,6 +138,7 @@ rule plot_expanded_pair_tree:
         summary_svg=f"{OUT}/{{contrast_branch}}/{BLOCK_SUMMARY_TREE}.svg"
     params:
         outdir=f"{OUT}/{{contrast_branch}}", dating_flag=contrast_plot_dating_flag,
+        trait_state_labels=json.dumps(config.get("trait_state_labels")),
         taxonomy_flag=lambda wc, input: "--taxonomy-tips" if input.taxonomy else ""
     conda: "../envs/dating.yaml"
     resources: mem_mb=4000
@@ -145,6 +146,7 @@ rule plot_expanded_pair_tree:
     shell:
         "{PYTHON:q} {input.code:q} --tree {input.tree:q} --metadata {input.metadata:q} "
         "--summary {input.summary:q} --samples {input.samples:q} {params.dating_flag} {input.dated:q} "
+        "--trait-state-labels {params.trait_state_labels:q} "
         "{params.taxonomy_flag} {input.taxonomy:q} --outdir {params.outdir:q} > {log:q} 2>&1"
 
 

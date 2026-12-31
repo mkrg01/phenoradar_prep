@@ -155,6 +155,15 @@ A tip can be an outlier in its own group and an intruder in another.
 | `summary.json` | Input checksums, settings, method and counts |
 
 Enable `plots` for annotated PDF and SVG cladograms under `ranks/<rank>/`.
+The strip follows tip order before pruning. The legend counts tips at that rank.
+**Isolated mismatch** (vermilion) marks individual candidates. **Clustered
+mismatch** (blue) marks conflicting tips protected by a group of at least
+two species from the same registered taxon. Only these tips have name labels.
+Leaders separate crowded labels, and run IDs distinguish repeated scientific names.
+**Not flagged** includes annotated tips without either flag, even when evidence was
+insufficient. **Unassigned** means the registered lineage lacks this rank.
+See the [tree comparison rules](../methods/taxonomy_qc.md#unrooted-tree-comparisons)
+for the distinction between individual candidates and protected groups.
 
 Use `metadata/sample_qc.tsv` to join traits later and `metadata/qc_summary.tsv`
 for sequential counts. Sequence evidence is blank if no screen was supplied.
