@@ -1,5 +1,10 @@
 # phenoradar_prep
 
+[![Tests](https://github.com/mkrg01/phenoradar_prep/actions/workflows/container.yml/badge.svg?branch=main&event=push)](https://github.com/mkrg01/phenoradar_prep/actions/workflows/container.yml?query=branch%3Amain+event%3Apush)
+[![Release](https://img.shields.io/github/v/release/mkrg01/phenoradar_prep?label=Release)](https://github.com/mkrg01/phenoradar_prep/releases/latest)
+[![License](https://img.shields.io/github/license/mkrg01/phenoradar_prep?label=License)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/mkrg01/phenoradar_prep/main?label=Last%20commit&color=64748b)](https://github.com/mkrg01/phenoradar_prep/commits/main/)
+
 Build a reusable RNA-seq database and prepare inputs for cross-species
 analyses in [PhenoRadar](https://github.com/mkrg01/phenoradar).
 
