@@ -174,6 +174,8 @@ def check_taxonomy_filter_after_completeness(root, source):
     filtered = load_complete(output)
     assert set(filtered["screened"]) == {"Gamma_plant_G1"}
     assert set(filtered["products"]) == {"Beta_sp-X_B1"}
+    assert [r["run"] for r in read_tsv(output / "qc/gene_counts.tsv")] == ["B1"]
+    assert "Database runs (n = 1)" in (output / "qc/gene_counts.svg").read_text()
     write_qc_history(root / "history.tsv", filtered, [dict(species="Beta_sp-X_B1", reason="")])
     history = {r["run"]: r for r in read_tsv(root / "history.tsv")}
     assert history["G1"]["reason"] == "below_completeness_threshold"

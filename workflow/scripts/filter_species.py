@@ -24,7 +24,7 @@ from layout import (ORTHOGROUP_MAPPING, ORTHOGROUP_EXPRESSION, ORTHOGROUP_ALIGNM
 EXPORT_CODE = (
     "filter_species.py", "filter_species_phylogeny.py", "contrast_pairs.py", "expanded_pair_clades.py",
     "plot_contrast_tree.py", "plot_circular_block_tree.py", "plot_phylogenetic_block_summary.py",
-    "figure_colors.py", "contrast_metadata.py",
+    "figure_colors.py", "contrast_metadata.py", "plot_gene_counts.py", "plot_membership.py",
     "species_traits.py", "sample_identity.py",
     "phylogeny_root.py", "nwkit_runtime.py", "phylogeny_outgroup.py", "phenoradar_metadata.py",
     "consumer_metadata.py", "analysis_validation.py",
@@ -385,10 +385,15 @@ class Export:
                                   'after':sum(data['tables'][s]['qc'][key] for s in self.keep)}
 
     def tpm(self):
+        from plot_gene_counts import FIELDS, plot_gene_counts
         for relative in BUNDLES["tpm"]:
             unique = relative.endswith("_wide.tsv") or relative.endswith("mapping_qc.tsv")
             required = ["species", "run"] if relative.endswith("mapping_qc.tsv") else ["species"]
             self.subset_table(relative, required, self.run_row, unique_runs=unique, complete_runs=True)
+        qc = self.stage / ORTHOGROUP_EXPRESSION / "mapping_qc.tsv"
+        rows = table(qc)
+        if set(FIELDS).issubset(next(rows)):  # Older exports can lack the per-run gene counts.
+            plot_gene_counts(rows, qc.with_name("gene_counts.svg"), reference=self.source / qc.relative_to(self.stage))
 
     def sequence_expression(self):
         from analysis_validation import validate_expression

@@ -7,6 +7,7 @@ from common import atomic_writer, file_record, now, read_tsv, sha256, write_json
 from phylogeny_outgroup import outgroup_ids, validate_root
 from filter_species_phylogeny import prune
 from sample_identity import species_id
+from plot_run_retention import plot_retention, retention_rows
 
 
 def decisions(directory, key, path):
@@ -75,6 +76,9 @@ def select(source, report, destination, history=None):
         raise ValueError("no samples retained after tree QC")
     names = sorted({r["species"] for r in retained})
     past = read_tsv(history) if history else []
+    build_cutoff = past[0].get("build_completeness_threshold") if past else None
+    for row in past:
+        row.pop("build_completeness_threshold", None)
     prior = {r["run"]: r for r in past}
     if len(past) != len(prior):
         raise ValueError("duplicate run in selection history")
@@ -131,6 +135,8 @@ def select(source, report, destination, history=None):
         remaining -= count
     write_tsv(destination / "qc_summary.tsv", list(stages[0]), stages)
     selection = json.loads((source / "selection.json").read_text())
+    rows = retention_rows(audit, prior, build_cutoff, selection.get("completeness_threshold"))
+    plot_retention(rows, destination / "run_retention.svg")
     selection.update(created_at=now(), selected_runs=len(retained), selected_samples=len(names),
                      selected_species=len({species_id(r) for r in retained}), before_tree_qc_runs=len(samples),
                      taxonomy_check=file_record(report / "summary.json"), tree_excluded_samples=len(excluded))

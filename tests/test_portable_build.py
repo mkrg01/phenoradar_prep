@@ -58,6 +58,9 @@ def test_quickstart_expression_outputs(completed_project):
                      "orthogroups/expression/mapping_qc.tsv"):
         assert read_tsv(run / relative)
     assert not (run / "expression/sequence_tpm.tsv.gz").exists()
+    assert (build / "database/qc/gene_counts.svg").is_file()
+    assert read_tsv(build / "database/qc/gene_counts.tsv") == read_tsv(run / "input/qc/gene_counts.tsv")
+    assert (run / "orthogroups/expression/gene_counts.svg").is_file()
 
 
 def test_bundle_relocation_and_analysis(completed_project):

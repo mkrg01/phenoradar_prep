@@ -76,6 +76,7 @@ def write_qc_history(path, completed, plan):
         rows.append(dict(species=name, run=run, scientific_name=row.get('scientific_name', ''),
                          species_id=species_id(row) if row.get('scientific_name') else '',
                          busco_percent='' if fraction is None else 100 * fraction,
+                         build_completeness_threshold=completed.get('completeness_threshold', ''),
                          reason=reason, sequence_screen=vote.get('status', ''),
                          screen_rank=vote.get('rank', ''), comparable_loci=vote.get('comparable_loci', ''),
                          registered_support=vote.get('registered_support', '')))

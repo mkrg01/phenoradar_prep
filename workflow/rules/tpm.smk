@@ -84,20 +84,24 @@ rule merge_sequence_tpm:
         "> {log:q} 2>&1"
 
 
+DATABASE_COUNTS = Path(config.get("input_root", "input")) / "qc/gene_counts.tsv"
+
 rule merge_tpm:
     input:
         samples=f"{META}/samples.tsv",
         tables=lambda wc: run_outputs(wc, "tsv"),
         reports=lambda wc: run_outputs(wc, "qc.json"),
         code=f"{SCRIPTS}/merge_tpm.py",
-        common=[f"{SCRIPTS}/common.py", f"{SCRIPTS}/sample_identity.py"]
+        counts=[str(DATABASE_COUNTS)] if DATABASE_COUNTS.is_file() else [],
+        common=[f"{SCRIPTS}/{name}.py" for name in ("common", "sample_identity", "plot_gene_counts", "figure_colors")]
     output:
         normalized=f"{TPM}/tpm.tsv.zst",
-        qc=f"{TPM}/mapping_qc.tsv"
-    params: runs=f"{TPM}/runs", out=TPM
+        qc=f"{TPM}/mapping_qc.tsv",
+        histogram=f"{TPM}/gene_counts.svg"
+    params: runs=f"{TPM}/runs", out=TPM, flag="--database-counts" if DATABASE_COUNTS.is_file() else ""
     log: f"{LOG}/{ORTHOGROUP_EXPRESSION}/merge.log"
     conda: "../envs/analysis.yaml"
     resources: mem_mb=2000
     shell:
         "{PYTHON:q} {input.code:q} --samples {input.samples:q} --run-dir {params.runs:q} "
-        "--outdir {params.out:q} > {log:q} 2>&1"
+        "--outdir {params.out:q} {params.flag} {input.counts:q} > {log:q} 2>&1"

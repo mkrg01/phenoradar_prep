@@ -35,7 +35,7 @@ if ALL_TREE_QC:
             metadata=[f"{INFERENCE_META}/{name}" for name in ["samples.tsv", "metadata_all.tsv", "selection.json"]],
             history=[str(QC_HISTORY)] if QC_HISTORY.is_file() else [],
             code=f"{SCRIPTS}/taxonomy_cohort.py",
-            helpers=[f"{SCRIPTS}/{name}.py" for name in ("common", "sample_identity", "filter_species_phylogeny", "phylogeny_outgroup")]
+            helpers=[f"{SCRIPTS}/{name}.py" for name in ("common", "sample_identity", "filter_species_phylogeny", "phylogeny_outgroup", "plot_run_retention", "figure_colors")]
         output:
             samples=f"{META}/samples.tsv",
             all_metadata=f"{META}/metadata_all.tsv",
@@ -43,7 +43,8 @@ if ALL_TREE_QC:
             species=f"{META}/species_high_busco.txt",
             qc=f"{META}/selection.json",
             audit=f"{META}/sample_qc.tsv",
-            summary=f"{META}/qc_summary.tsv"
+            summary=f"{META}/qc_summary.tsv",
+            retention=f"{META}/run_retention.svg"
         params:
             source=INFERENCE_META, destination=META, history_flag="--history" if QC_HISTORY.is_file() else ""
         log: f"{LOG}/select_qc_metadata.log"

@@ -18,6 +18,7 @@ from figure_colors import (
 )
 from plot_circular_block_tree import LABEL_SIZE, TIP_LABEL_ID, draw_circular_tree
 from plot_phylogenetic_block_summary import draw_block_summary, draw_rectangular_scale
+from plot_membership import draw_membership
 from sample_identity import species_id
 
 
@@ -159,6 +160,8 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=True, dated_tre
             save_tree_figure(fig, outdir, stem)
             save_tree_figure(fig, outdir, circular_stem)
             save_tree_figure(fig, outdir, BLOCK_SUMMARY_TREE)
+            fig.set_size_inches(89 / 25.4, 1)
+            save_tree_figure(fig, outdir, "trait_membership")
         finally:
             plt.close(fig)
         return
@@ -358,6 +361,12 @@ def plot(tree, metadata, summary, outdir, samples=None, expanded=True, dated_tre
                                  reference_title, dated=bool(dated_tree))
         try:
             save_tree_figure(fig, outdir, BLOCK_SUMMARY_TREE)
+        finally:
+            plt.close(fig)
+        fig = draw_membership(metadata_rows, info["trait"],
+                              {state: headings[state] for state in state_order if state in headings})
+        try:
+            save_tree_figure(fig, outdir, "trait_membership")
         finally:
             plt.close(fig)
 

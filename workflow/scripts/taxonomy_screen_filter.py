@@ -14,6 +14,7 @@ from common import now, read_tsv, write_json, write_tsv
 from dataset_assets import digest, locked, record, stage_file, verify
 from mapping_tables import load_tables, subset
 from portable_build import PRODUCT_FILES, completion_path
+from plot_gene_counts import database_figures
 
 
 def filter_database(database, screen, output):
@@ -79,6 +80,9 @@ def publish(output, source, evidence, qc, data, selected, decisions, provenance)
             products[name] = dict(product, **{
                 key: copy(product[key], Path(product[key]['path']).relative_to(original))
                 for key in PRODUCT_FILES})
+        reports = (json.loads((staging / p['expression_qc']['path']).read_text()) for p in products.values())
+        for relative in database_figures(staging, reports):
+            register(relative, record(staging / relative))
         # Early completeness failures are reusable even though they never
         # entered the sequence screen. Rebind their records to this bundle.
         screened = deepcopy(data.get('screened', {}))

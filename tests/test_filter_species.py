@@ -122,6 +122,17 @@ def test_filtered_metadata_and_alignments_feed_phenoradar(snapshot, tmp_path):
     assert state(source) == before
 
 
+def test_gene_counts_recomputed_for_exported_runs(snapshot):
+    source, traits = snapshot
+    path = source / "orthogroups/expression/mapping_qc.tsv"
+    rows = [dict(row, targets=100, mapped_targets=70) for row in read_tsv(path)]
+    write_tsv(path, list(rows[0]), rows)
+    filtered = source / "filtered"
+    export(source, ["Plant_A"], filtered, traits)
+    figure = filtered / "orthogroups/expression/gene_counts.svg"
+    assert "Retained runs (n = 4)" in figure.read_text()
+
+
 def test_native_expression_subset_preserves_columns_values_and_manifest_lookup(snapshot, tmp_path):
     from analysis_validation import validate
     source, traits = snapshot

@@ -8,6 +8,7 @@ from collections import OrderedDict
 from pathlib import Path
 
 from common import write_json, write_tsv, content_sha256, protein_provenance
+from plot_gene_counts import TABLE as GENE_COUNTS, database_figures
 from product_storage import stage_product
 from dataset_assets import digest, record, stage_file, stat_identity, verify, verify_many
 from verification_cache import active_cache, compact_rows, expand_rows
@@ -157,7 +158,7 @@ def input_entries(completed):
         path = Path(entry['path'])
         if not path.is_relative_to(root): continue
         relative = path.relative_to(root)
-        if relative == Path('metadata.tsv') or relative.parts[0] in {'cds', 'busco', 'quant'}:
+        if str(relative) in {'metadata.tsv', GENE_COUNTS} or relative.parts[0] in {'cds', 'busco', 'quant'}:
             yield entry, relative
 
 
@@ -263,6 +264,7 @@ def publish_products(build, data):
         if pin.is_file():
             add(record(pin), Path('provenance/odb_reference_pin.json'))
         products = copy.deepcopy(data['products'])
+        gene_counts = []
         for species, product in products.items():
             for key in ('cds', 'busco', 'abundance'):
                 relative = Path(product[key]['path']).relative_to(data['input'])
@@ -285,6 +287,7 @@ def publish_products(build, data):
             product['expression'] = add(product['expression'], relative)
             product['source_expression_qc_sha256'] = product['expression_qc']['sha256']
             qc = json.loads(verify(product['expression_qc']).read_text())
+            gene_counts.append({key: qc[key] for key in ('run', 'targets', 'mapped_targets')})
             qc['abundance'] = {k:v for k,v in product['abundance'].items() if k != 'stat'}
             qc['expression'] = {k:v for k,v in product['expression'].items() if k != 'stat'}
             qc['mapping_table']['path'] = f"odb/species/{product['odb_species']}.tsv.gz"
@@ -292,6 +295,8 @@ def publish_products(build, data):
             relative = relative.parent / f'{run}.qc.json'
             write_json(staging / relative, qc)
             product['expression_qc'] = created(relative)
+        for relative in database_figures(staging, gene_counts):
+            created(relative)
         from mapping_tables import load_tables, relative_file, write_tables
         source_mapping = verify(data['mapping'])
         snapshot = load_tables(source_mapping)

@@ -207,7 +207,7 @@ def export_analysis(analysis, outdir=None):
             "sources": list(inputs.values()), "outputs": outputs,
             "implementation": [file_record(code / name) for name in [
                 "expanded_pair_clades.py", "contrast_metadata.py", "plot_contrast_tree.py", "figure_colors.py",
-                "plot_circular_block_tree.py", "plot_phylogenetic_block_summary.py",
+                "plot_circular_block_tree.py", "plot_phylogenetic_block_summary.py", "plot_membership.py",
                 "consumer_metadata.py", "phenoradar_metadata.py",
                 "sample_identity.py", "common.py"]],
         })

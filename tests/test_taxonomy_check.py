@@ -382,6 +382,9 @@ def test_audit_keeps_previous_exclusions_without_traits(check_inputs, tmp_path):
     assert results["K1"]["registered_support"] == "0.03"
     assert results["SRR2"]["reason"] == "tree_family"
     assert len(read_tsv(out / "samples.tsv")) == 9
+    figure = (out / "run_retention.svg").read_text()
+    assert "Conflicting family placement" in figure and "Low support for registered taxon" in figure
+    assert "Outside target species list" not in figure
     assert [int(r["retained_runs"]) for r in read_tsv(out / "qc_summary.tsv")] == [11, 10, 10, 9]
 
     # A screen stored in the build leaves the discordant run in metadata_all.

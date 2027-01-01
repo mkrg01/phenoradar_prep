@@ -137,6 +137,7 @@ CONTRAST_OUTPUTS = [
     "contrast_pairs.tsv", "species_metadata.tsv", "summary.json", f"{TRAIT_CLADE_TREE}.nwk",
     "contrastive.nwk", "phylogenetic_blocks.tsv",
     f"{BLOCK_SUMMARY_TREE}.pdf", f"{BLOCK_SUMMARY_TREE}.svg",
+    "trait_membership.pdf", "trait_membership.svg",
     *(f"{PHYLOGENETIC_BLOCK_TREE}{suffix}.{extension}"
       for suffix in ("", CIRCULAR_SUFFIX) for extension in ("pdf", "svg"))]
 CONSUMER_METADATA_FINAL = ([f"{OUT}/filtered"] if EXCLUDE_SPECIES else
@@ -177,7 +178,7 @@ PHYLO_FINAL = phylogeny_targets([
     "species_tree.nwk", "species_tree.json", "gene_trees.nwk", "gene_trees.json", "species_coverage.tsv"])
 TAXONOMY_CHECK_FINAL = phylogeny_targets(["taxonomy_check"])
 if ALL_TREE_QC:
-    TAXONOMY_CHECK_FINAL += [f"{META}/sample_qc.tsv", f"{META}/qc_summary.tsv"]
+    TAXONOMY_CHECK_FINAL += [f"{META}/sample_qc.tsv", f"{META}/qc_summary.tsv", f"{META}/run_retention.svg"]
     TAXONOMY_CHECK_FINAL += phylogeny_targets(["species_tree.nwk", "species_tree.json"])
 PHYLO_DATED = phylogeny_targets([f"dating/{name}" for name in [
     "species_tree.dated.nwk", "node_ages.tsv", "provenance.json", "species_tree.dated.pdf",
@@ -298,6 +299,7 @@ rule all:
         CONSUMER_METADATA_FINAL,
         f"{TPM}/tpm.tsv.zst",
         f"{TPM}/mapping_qc.tsv",
+        f"{TPM}/gene_counts.svg",
         lambda wc: alignment_targets(wc) if config["alignment"]["enabled"] else [],
         KEGG_FINAL if config["kegg"]["enabled"] else [],
         lambda wc: requested_phylogeny("all", PHYLO_FINAL),
@@ -314,6 +316,7 @@ rule review:
         f"{OUT}/{BASE_METADATA}",
         f"{TPM}/tpm.tsv.zst",
         f"{TPM}/mapping_qc.tsv",
+        f"{TPM}/gene_counts.svg",
         f"{MAPPING}/snapshot.json",
         f"{MAPPING}/species",
         lambda wc: requested_phylogeny("review", PHYLO_FINAL),

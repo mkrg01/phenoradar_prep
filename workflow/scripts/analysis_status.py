@@ -118,6 +118,8 @@ def required_outputs(pipeline, implementation=()):
                 'orthogroups/expression/mapping_qc.tsv']
     # Frozen analyses predating this producer retain their original contract.
     scripts = {Path(entry['path']).name for entry in implementation}
+    if 'plot_gene_counts.py' in scripts:
+        required.append('orthogroups/expression/gene_counts.svg')
     if 'consumer_metadata.py' in scripts:
         prefix = 'filtered/' if pipeline.get('exclude_species') else ''
         required += [prefix + name for name in [BASE_METADATA, CONSUMER_METADATA,
@@ -132,6 +134,8 @@ def required_outputs(pipeline, implementation=()):
             and 'all' in phy.get('trees', [])):
         required += ['metadata/sample_qc.tsv', 'metadata/qc_summary.tsv',
                      'metadata/before_taxonomy/samples.tsv', 'phylogeny/all/before_taxonomy/species_tree.nwk']
+        if 'plot_run_retention.py' in scripts:
+            required.append('metadata/run_retention.svg')
         required += ['phylogeny/all/taxonomy_check/' + name + '.tsv' for name in
                      ('taxon_results', 'candidates', 'protected_groups', 'excluded_samples', 'samples')]
     for branch in phy.get('trees', []):
@@ -154,6 +158,8 @@ def required_outputs(pipeline, implementation=()):
                                      for ext in ('pdf', 'svg')]
                     if 'plot_phylogenetic_block_summary.py' in scripts:
                         required += [f'{prefix}/contrast/{BLOCK_SUMMARY_TREE}.{ext}' for ext in ('pdf', 'svg')]
+                    if 'plot_membership.py' in scripts:
+                        required += [f'{prefix}/contrast/trait_membership.{ext}' for ext in ('pdf', 'svg')]
     return required
 
 

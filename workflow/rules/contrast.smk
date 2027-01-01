@@ -128,14 +128,16 @@ rule plot_expanded_pair_tree:
         code=f"{SCRIPTS}/plot_contrast_tree.py",
         helpers=[f"{SCRIPTS}/{name}.py" for name in ["common", "sample_identity", "expanded_pair_clades",
                                                    "contrast_metadata", "figure_colors", "plot_circular_block_tree",
-                                                   "plot_phylogenetic_block_summary"]]
+                                                   "plot_phylogenetic_block_summary", "plot_membership"]]
     output:
         pdf=f"{OUT}/{{contrast_branch}}/{PHYLOGENETIC_BLOCK_TREE}.pdf",
         svg=f"{OUT}/{{contrast_branch}}/{PHYLOGENETIC_BLOCK_TREE}.svg",
         circular_pdf=f"{OUT}/{{contrast_branch}}/{PHYLOGENETIC_BLOCK_TREE}{CIRCULAR_SUFFIX}.pdf",
         circular_svg=f"{OUT}/{{contrast_branch}}/{PHYLOGENETIC_BLOCK_TREE}{CIRCULAR_SUFFIX}.svg",
         summary_pdf=f"{OUT}/{{contrast_branch}}/{BLOCK_SUMMARY_TREE}.pdf",
-        summary_svg=f"{OUT}/{{contrast_branch}}/{BLOCK_SUMMARY_TREE}.svg"
+        summary_svg=f"{OUT}/{{contrast_branch}}/{BLOCK_SUMMARY_TREE}.svg",
+        membership_pdf=f"{OUT}/{{contrast_branch}}/trait_membership.pdf",
+        membership_svg=f"{OUT}/{{contrast_branch}}/trait_membership.svg"
     params:
         outdir=f"{OUT}/{{contrast_branch}}", dating_flag=contrast_plot_dating_flag,
         trait_state_labels=json.dumps(config.get("trait_state_labels")),

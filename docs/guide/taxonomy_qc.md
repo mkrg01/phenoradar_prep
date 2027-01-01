@@ -167,6 +167,10 @@ for the distinction between individual candidates and protected groups.
 
 Use `metadata/sample_qc.tsv` to join traits later and `metadata/qc_summary.tsv`
 for sequential counts. Sequence evidence is blank if no screen was supplied.
+The accompanying `metadata/run_retention.svg` starts with the audited run count.
+Each subsequent bar shows how many runs remain after dropping the runs with
+that recorded reason. Reasons with zero exclusions are omitted from the plot.
+A run with conflicting placements at multiple ranks counts once.
 Check the original tree under `phylogeny/all/before_taxonomy/` and the retained
 tips in `phylogeny/all/species_tree.nwk`. Review rooting if pruning removes
 one side of the root.

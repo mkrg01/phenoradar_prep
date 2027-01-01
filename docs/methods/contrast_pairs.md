@@ -72,7 +72,15 @@ Check `phylogeny/<tree>/contrast/` in the analysis directory.
 | `trait_clade_tree.nwk`, `.all.tsv`, `.sampled.tsv` | One display tip per trait clade, plus full and sampled membership tables |
 | `contrastive.nwk`, `.all.tsv`, `.sampled.tsv` | Representative views of pair candidates, including unresolved candidates |
 | `phylogenetic_block_tree*.pdf`, `*.svg` | Rectangular, circular and summary views of block membership |
+| `trait_membership.pdf`, `trait_membership.svg` | Sample counts and percentages by trait state |
 | `summary.json` | Counts, settings, and provenance |
+
+Each bar in `trait_membership.svg` includes every sample with that observed
+state. **In a pair** includes all members of the contrasting clades.
+**Block only** covers additional samples included by block expansion.
+**Outside blocks** covers the remainder. The figure lists missing states
+separately. When a segment is too narrow, the counts and percentages appear
+below the bars in legend order.
 
 The `all` target joins branch-specific assignments to
 [PhenoRadar metadata](../guide/phenoradar.md#input-files).

@@ -37,6 +37,7 @@ follow the [sample identifier conventions](../reference/inputs.md#identifiers).
 | `cds/{species}_longestCDS.fa.gz` | Longest ORF per MinTx representative |
 | `busco/summary.tsv`, `busco/full/` | MinTx estimates and marker calls in BUSCO format |
 | `qc/taxonomy/summary.tsv` | Optional per-run rank, support, status, exact registered votes and source database checksum for reused votes |
+| `qc/gene_counts.svg`, `qc/gene_counts.tsv` | Two histograms and the underlying gene counts for all runs included in this database |
 | `qc/taxonomy/loci.tsv.gz`, `qc/taxonomy/provenance.json` | Locus votes, release, reference checksums, settings and tools |
 | `quant/{species}/{run}/{run}_abundance.tsv.gz` | Group expression including `target_id` and `tpm` |
 | `proteins/{odb_species}_protein.fa.gz` | Translated proteins |
@@ -105,9 +106,18 @@ Review these files before downstream analysis.
 | `metadata/species_metadata.tsv` | Traits, taxonomy, and available pair/block IDs. Source checksums in the adjacent JSON |
 | `phylogeny/<tree>/contrast/species_metadata.tsv` | Branch-specific trait-clade, pair/block, and display-sample assignments |
 | `phylogeny/<tree>/contrast/phylogenetic_blocks.tsv` | One row per block with its anchoring pair and sample/species counts |
+| `phylogeny/<tree>/contrast/trait_membership.svg`, `.pdf` | Sample counts and percentages in each pair/block category by trait state |
 | `metadata/sample_qc.tsv`, `metadata/qc_summary.tsv` | [Tree QC](../guide/taxonomy_qc.md) decisions and counts for the all-sample analysis |
+| `metadata/run_retention.svg` | Remaining runs and exclusions by reason when all-sample tree QC is enabled |
 | `metadata/before_taxonomy/busco_completeness.svg` | MinTx completeness before tree QC. Without all-sample QC, the plot is in `metadata/` |
 | `orthogroups/expression/mapping_qc.tsv` | Mapped/retained TPM fractions and ambiguous targets |
+| `orthogroups/expression/gene_counts.svg` | Gene counts for retained runs using the database histogram axes when available |
+
+The left histogram counts genes per run (`targets`, one MinTx representative
+group per gene). The right counts those assigned to OrthoDB (`mapped_targets`).
+Both include zero-TPM genes. The plots use the same bins and run-count scale
+for comparison. Analyses of older databases without `qc/gene_counts.tsv`
+derive both axes from the retained runs. These figures introduce no filters.
 
 Optional [analysis guides](../index.md) describe their own outputs.
 Keep `run.json`, branch provenance, reference snapshots, and the release's

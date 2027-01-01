@@ -41,4 +41,9 @@ if __name__ == "__main__":
     for flag in ["samples", "run-dir", "outdir"]:
         parser.add_argument(f"--{flag}", required=True)
     parser.add_argument('--plain', dest='compressed', action='store_false')
-    merge(**vars(parser.parse_args()))
+    parser.add_argument('--database-counts')
+    args = parser.parse_args()
+    merge(args.samples, args.run_dir, args.outdir, args.compressed)
+    from plot_gene_counts import plot_gene_counts
+    out = Path(args.outdir)
+    plot_gene_counts(read_tsv(out / 'mapping_qc.tsv'), out / 'gene_counts.svg', reference=args.database_counts)
