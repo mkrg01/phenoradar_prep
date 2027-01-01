@@ -67,6 +67,7 @@ def test_dated_tree_legend_matches_tip_labels_and_preserves_states(check_inputs,
     assert {row["trait_state"]: row["trait_label"] for row in rows} == expected
     svg = (tmp_path / "species_tree.dated.svg").read_text()
     assert all(f">{label}<" in svg for label in expected.values())
+    assert all(color in svg for color in ("#252b37", "#00a878", "#cbd0d6"))
 
 
 def run_check(inputs, out, **settings):

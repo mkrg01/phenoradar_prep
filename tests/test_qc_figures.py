@@ -6,6 +6,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from common import read_tsv
+from figure_colors import BINARY_TRAIT_COLORS
 from plot_gene_counts import database_figures, plot_gene_counts
 from plot_membership import draw_membership
 from plot_run_retention import plot_retention, retention_rows
@@ -53,7 +54,7 @@ def test_shared_gene_count_axes_use_database_limits_even_when_tail_is_excluded(t
 def test_membership_legend_aligns_with_bar_edges():
     rows = [dict(trait="0", contrast_pair_id=pair, phylogenetic_block_id=block)
             for pair, block in [("1", "1"), ("", "1"), ("", "")]]
-    fig = draw_membership(rows, "trait", {"0": ("C₃", "#293449")})
+    fig = draw_membership(rows, "trait", {"0": ("C₃", BINARY_TRAIT_COLORS["0"])})
     try:
         fig.canvas.draw()
         ax = fig.axes[0]
@@ -69,7 +70,7 @@ def test_membership_includes_nonrepresentatives_and_prints_tiny_and_empty_cells(
     rows = [dict(trait="0", contrast_pair_id="1", phylogenetic_block_id="1",
                  is_representative="0") for _ in range(999)]
     rows += [dict(trait="0", contrast_pair_id="", phylogenetic_block_id="1"), dict(trait="")]
-    fig = draw_membership(rows, "trait", {"0": ("C₃", "#293449")})
+    fig = draw_membership(rows, "trait", {"0": ("C₃", BINARY_TRAIT_COLORS["0"])})
     try:
         labels = [t.get_text() for t in fig.axes[0].texts]
         assert {"999\n99.9%", "1\n0.1%", "0\n0%", "n = 1,000", "C₃"} <= set(labels)

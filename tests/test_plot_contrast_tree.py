@@ -14,14 +14,14 @@ from plot_contrast_tree import paired_clades, plot, tip_identity, use_dated_leng
 
 
 @pytest.mark.parametrize("trait,states,state_order,expected_colors", [
-    ("C4", ["0", "1"], None, ["#293449", "#00865f"]),
-    ("carnivory", ["0", "1"], None, ["#293449", "#00865f"]),
-    ("carnivory", ["1"], None, ["#00865f"]),
-    ("habit", ["herbaceous", "woody"], ["herbaceous", "woody"], ["#293449", "#00865f"]),
-    ("habit", ["woody"], ["herbaceous", "woody"], ["#00865f"]),
+    ("C4", ["0", "1"], None, ["#252b37", "#00a878"]),
+    ("carnivory", ["0", "1"], None, ["#252b37", "#00a878"]),
+    ("carnivory", ["1"], None, ["#00a878"]),
+    ("habit", ["herbaceous", "woody"], ["herbaceous", "woody"], ["#252b37", "#00a878"]),
+    ("habit", ["woody"], ["herbaceous", "woody"], ["#00a878"]),
     ("A long descriptive trait name " * 4,
      ["absence of the focal phenotype " * 4, "presence of the focal phenotype " * 4],
-     None, ["#293449", "#00865f"]),
+     None, ["#252b37", "#00a878"]),
 ])
 def test_trait_legend_matches_tip_colors_and_fits_above_labels(
         tmp_path, monkeypatch, trait, states, state_order, expected_colors):
@@ -201,6 +201,7 @@ def test_tree_labels_keep_accessions_upright_and_label_each_block_once(tmp_path,
     expected = ("C₃", "C₄") if state_labels else ("C4 = 0", "C4 = 1")
     membership = (tmp_path / "trait_membership.svg").read_text()
     assert all(f">{label}<" in membership for label in expected)
+    assert all(color in membership for color in ("#252b37", "#00a878"))
     assert (tmp_path / "trait_membership.pdf").read_bytes().startswith(b"%PDF")
     summary_svg = (tmp_path / "phylogenetic_block_tree_summary.svg").read_text()
     assert all(color in summary_svg for color in ("#777777", "#f3f3f3"))
@@ -209,7 +210,7 @@ def test_tree_labels_keep_accessions_upright_and_label_each_block_once(tmp_path,
     ns = "{http://www.w3.org/2000/svg}"
     for layout in ("", "_circular"):
         svg = (tmp_path / f"phylogenetic_block_tree{layout}.svg").read_text()
-        assert all(color in svg for color in ("#be5a27", "#777777", "#f3f3f3"))
+        assert all(color in svg for color in ("#be5a27", "#777777", "#f3f3f3", "#252b37", "#00a878"))
         assert all(f">{label}<" in svg for label in expected)
         assert svg.count(">Block 9<") == 1
         assert ">Contrasting sister-clade pair<" in svg
@@ -269,7 +270,7 @@ def test_block_summary_uses_trait_labels_and_counts_all_assigned_samples(tmp_pat
     assert ("Age (Ma)" in text) == dated
     assert any(label.endswith("substitutions per site") for label in text) == (not dated)
     assert "Acer campestre" not in text and "Salix alba" not in text
-    for color, expected in [("#293449", ["2", "1"]), ("#00865f", ["3", "1"])]:
+    for color, expected in [("#252b37", ["2", "1"]), ("#00a878", ["3", "1"])]:
         counts = [label.text for label in labels
                   if (label.text or "").isdigit() and color in label.get("style", "")]
         assert counts == expected

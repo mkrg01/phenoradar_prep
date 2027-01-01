@@ -8,7 +8,7 @@ TAXONOMY_COLORS = {"Candidate": "#AC421C", "Protected": "#206296",
 TAXONOMY_LABELS = {"Candidate": "Isolated mismatch", "Protected": "Clustered mismatch",
                    "Other": "Not flagged", "Missing": "Unassigned"}
 
-BINARY_TRAIT_COLORS = {"0": "#293449", "1": "#00865F"}
+BINARY_TRAIT_COLORS = {"0": "#252B37", "1": "#00A878"}
 MISSING_TRAIT_COLOR = "#CBD0D6"
 MISSING_TRAIT_EDGE_COLOR = "#737D89"
 
