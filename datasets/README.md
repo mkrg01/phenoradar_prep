@@ -18,6 +18,33 @@ and run commands from the repository root. `run_metadata.sh` defaults to
 for another dataset. See [builds and analyses](../docs/guide/building.md) for database
 submission, reuse, resources, and retries.
 
+## Taxonomy before SRA retrieval
+
+`./run_metadata.sh update` and `fetch` prepare NCBI taxonomy **before** the SRA
+query. The first run uses the pinned AMALGKIT installation to download
+`taxdump.tar.gz`, check its contents and published MD5, and build a local
+database. A temporary download failure gets up to three retries after 5, 15
+and 45 seconds. If preparation fails, no SRA query starts. Rerun `update`
+with a new work directory or let it choose one automatically.
+
+The default cache is `resources/taxonomy/amalgkit/`. Keep it on storage visible
+to both metadata and build jobs. The fetch provenance records the preparation
+time and archive SHA-256. Subsequent updates reuse this snapshot. Reselecting
+from a curated table with `update --metadata` skips the download step entirely.
+
+To fetch a newer snapshot, choose an unused directory in the dataset's
+`build.yaml` before running `update` and use it for the corresponding build.
+Keep previous directories for older builds.
+
+```yaml
+taxonomy:
+  cache_dir: resources/taxonomy/2027-01-02
+```
+
+See [taxonomy references](../docs/reference/databases.md#taxonomy-reference)
+for how builds use the same archive and how an explicit SQLite path takes
+precedence.
+
 ## Selection policy
 
 Select one run per submitted TaxID by default. Apply accession exclusions and

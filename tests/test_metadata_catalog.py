@@ -26,7 +26,10 @@ def row(tid, run, project='P1', bases=100, **extra):
 
 
 @pytest.fixture
-def curated_project(tmp_path):
+def curated_project(tmp_path, monkeypatch):
+    # CLI doubles do not depend on the separate AMALGKIT installation.
+    monkeypatch.setattr(catalog, 'prepare_metadata_taxonomy',
+                        lambda root, build: (root / 'downloads', {'sha256': 'a' * 64}))
     dataset = tmp_path / 'datasets/leaf'
     dataset.mkdir(parents=True)
     (dataset / 'select_rules.tsv').write_text('rule_id\tenabled\nleaf\tyes\n')
@@ -655,6 +658,22 @@ def test_fresh_initialization_preserves_only_enriched_exclusions(curated_project
     assert {r['run'] for r in read_tsv(output / 'metadata.tsv')} == {'BIG1', 'GOOD2'}
 
 
+def test_taxonomy_failure_precedes_sra_retrieval(fresh_project, monkeypatch):
+    root, dataset, cfg = fresh_project
+    monkeypatch.setattr(catalog, 'software_identity', lambda *a: ('runtime', None, {}))
+    monkeypatch.setattr(catalog, 'execute', lambda *a, **kw: pytest.fail('SRA query started'))
+
+    def unavailable(*args):
+        raise ValueError('taxonomy unavailable')
+
+    monkeypatch.setattr(catalog, 'prepare_metadata_taxonomy', unavailable)
+    with pytest.raises(ValueError, match='taxonomy unavailable'):
+        catalog.update_metadata(root, cfg, 'work/failed')
+    assert json.loads((root / 'work/failed/run.json').read_text())['status'] == 'failed'
+    assert not (root / 'work/failed/fetch').exists()
+    assert not (dataset / 'metadata.tsv').exists()
+
+
 def test_fresh_fetch_uses_ncbi_query_without_historical_input(fresh_project, monkeypatch):
     root, dataset, cfg = fresh_project
     monkeypatch.setattr(catalog, 'software_identity', lambda *a: ('runtime', Path('image'), {'amalgkit': {'version': 'fixed'}}))
@@ -667,6 +686,7 @@ def test_fresh_fetch_uses_ncbi_query_without_historical_input(fresh_project, mon
     monkeypatch.setattr(catalog, 'execute', run)
     result = catalog.metadata_stage(root, cfg, 'fetch', 'work/new_query')
     assert commands[0][:2] == ['amalgkit', 'metadata']
+    assert commands[0][commands[0].index('--download_dir') + 1] == str(root / 'downloads')
     assert commands[0][commands[0].index('--search_string') + 1] == cfg['search_string']
     assert '--metadata' not in commands[0]
     assert read_tsv(result['metadata'])[0]['run'] == 'FRESH3'
@@ -950,6 +970,8 @@ def test_reselection_tracks_original_run_and_fetch_date(fresh_project, monkeypat
     run = json.loads((work / 'run.json').read_text())
     assert run['mode'] == 'refresh' and run['status'] == 'complete'
     assert run['metadata_history']['fetched_at'] == run['started_at']
+    from build_versioning import metadata_fetch
+    assert metadata_fetch(json.loads((dataset / 'provenance.json').read_text()))['taxdump']['sha256'] == 'a' * 64
     assert run['accepted_at'] is not None
 
     monkeypatch.setattr(catalog, 'now', lambda: '2026-10-03T03:15:00+00:00')

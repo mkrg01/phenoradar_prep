@@ -8,6 +8,14 @@ their provenance with results. MinTx uses a [separate lineage index](../referenc
 
 ## Taxonomy reference
 
+For [curated datasets](../../datasets/README.md#taxonomy-before-sra-retrieval),
+the default build uses the same NCBI archive as the metadata fetch. AMALGKIT
+and ETE each build their own SQLite database. The workflow checks the archive
+SHA-256 recorded in the original fetch, including after reselection. If the
+expected archive is missing or has changed, restore that snapshot or run a
+fresh update in a new cache directory. A new metadata cache can also take its
+archive from an existing verified ETE reference in the same directory.
+
 Builds use `taxonomy.database` when supplied. Otherwise the default shared
 database is `resources/taxonomy/ete/dataset/taxa.sqlite`. The
 selected database is linked as `<build>/taxonomy.sqlite` and recorded in

@@ -22,6 +22,7 @@ from build_versioning import metadata_history
 from common import file_record, now, numerical_environment, read_tsv, sha256, write_json, write_tsv
 from dataset_assets import SAFE, counts, locked, record, verify
 from phase_config import read_yaml, taxonomy_screen_settings
+from metadata_taxonomy import prepare as prepare_metadata_taxonomy
 from sample_identity import annotate
 
 DEFAULT_BUILD_CONFIG = 'datasets/angiosperm_leaf/build.yaml'
@@ -759,9 +760,14 @@ def metadata_stage(root, cfg, action, work, source=None):
     runtime, image, identity = software_identity(root, cfg)
     if any(file_record(entry['path']) != entry for entry in inputs.values()):
         raise ValueError('metadata configuration changed while resolving amalgkit')
+    if action == 'fetch':
+        print('Preparing NCBI taxonomy before SRA retrieval', file=sys.stderr, flush=True)
+        downloads, taxdump = prepare_metadata_taxonomy(root, read_yaml(path_at(root, cfg['build_config'])))
+        print(f"Taxonomy: {downloads} (SHA-256 {taxdump['sha256']})", file=sys.stderr, flush=True)
     target.mkdir(parents=True)
     if action == 'fetch':
-        arguments = ['amalgkit', 'metadata', '--out_dir', str(target), '--search_string', cfg['search_string']]
+        arguments = ['amalgkit', 'metadata', '--out_dir', str(target), '--search_string', cfg['search_string'],
+                     '--download_dir', str(downloads)]
         binds = []
     else:
         source = path_at(root, source) if source else work / 'fetch/metadata/metadata.tsv'
@@ -794,7 +800,9 @@ def metadata_stage(root, cfg, action, work, source=None):
     provenance = {'schema_version': 1, 'kind': action, 'created_at': now(), 'software': identity,
                   'inputs': inputs, 'arguments': arguments, 'status': 'running',
                   'generator': file_record(Path(__file__))}
-    if action == 'curate':
+    if action == 'fetch':
+        provenance['taxdump'] = taxdump
+    else:
         provenance['source_origin'] = source_origin
     write_json(target / 'provenance.json', provenance)
     log_path = target / 'amalgkit.log'

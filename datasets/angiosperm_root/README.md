@@ -23,7 +23,8 @@ module load apptainer
 JOB
 ```
 
-The job fetches SRA metadata, curates it with AMALGKIT, and
+The job [prepares taxonomy](../README.md#taxonomy-before-sra-retrieval),
+fetches SRA metadata, curates it with AMALGKIT, and
 writes `datasets/angiosperm_root/metadata.tsv`. Add `--dry-run` to review the
 candidate under `work/datasets/angiosperm_root/` before publishing it with the
 printed `accept` command.

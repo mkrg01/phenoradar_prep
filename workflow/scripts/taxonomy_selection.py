@@ -21,6 +21,16 @@ def cached_database(config):
         return path if path.is_file() else None
     cache = settings.get('cache_dir')
     if cache:
+        pinned = settings.get('metadata_taxdump_sha256')
+        if pinned:
+            # A standalone analysis SQLite file may have a different source.
+            from taxonomy_reference import read_reference, read_metadata_archive
+            ete = Path(cache) / 'ete'
+            if not ete.exists():
+                read_metadata_archive(cache, pinned)
+                return None
+            reference = read_reference(ete, taxdump_sha256=pinned)
+            return Path(reference['dataset']) / 'taxa.sqlite'
         for path in [Path(cache) / 'ete/dataset/taxa.sqlite', Path(cache) / 'taxa.sqlite']:
             if path.is_file():
                 return path

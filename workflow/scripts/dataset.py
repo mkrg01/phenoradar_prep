@@ -23,7 +23,7 @@ from layout import run_layout
 from read_processing import EM_FIELDS, INPUT_FIELDS, em_summary, input_summary
 from sample_identity import select_samples
 from dataset_software import resolve as resolve_software, validate as validate_software
-from build_versioning import metadata_history, naming_mode, timestamp_directory
+from build_versioning import metadata_fetch, metadata_history, naming_mode, timestamp_directory
 from verification_cache import active_cache, verification_cache
 from dataset_assets import (COUNTS, SAFE, ProductIntegrityError, digest, identities, link_file, locked,
                             normalize_private_paths, record, register_busco, register_quant, register_reference, resolve, stage_file, stat_identity, verify)
@@ -213,6 +213,11 @@ def plan(root, config, metadata=None, analysis_config=None, name=None, verify_fi
         provenance = json.loads(verify(provenance_record).read_text())
         if not isinstance(provenance, dict) or not isinstance(provenance.get('metadata'), dict) or provenance['metadata'].get('sha256') != source['sha256']:
             raise ValueError('metadata provenance does not match the input metadata; update metadata or use its matching provenance')
+        taxdump = metadata_fetch(provenance).get('taxdump')
+        if taxdump and not cfg['taxonomy']['database'] and cfg['taxonomy']['missing_taxid'] is not None:
+            cfg['taxonomy']['metadata_taxdump_sha256'] = taxdump['sha256']
+            if not cfg['taxonomy']['cache_dir']:
+                cfg['taxonomy']['cache_dir'] = str(Path(root) / 'resources/taxonomy')
         selected_taxonomy = provenance.get('inputs', {}).get('taxonomy_database')
         if selected_taxonomy:
             from taxonomy_selection import cached_database

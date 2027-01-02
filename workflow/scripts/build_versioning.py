@@ -27,15 +27,20 @@ def timestamp_directory(root, prefix, prepared_at):
     return directory
 
 
-def metadata_history(provenance):
-    """Expose known timestamps without inventing a fetch date for external tables."""
+def metadata_fetch(provenance):
+    """Follow curation and reselection back to the original SRA fetch."""
     stage = provenance.get('source_stage', {})
     while isinstance(stage, dict) and stage.get('kind') != 'fetch':
         origin = stage.get('source_origin')
         stage = origin.get('stage') if isinstance(origin, dict) else None
+    return stage if isinstance(stage, dict) else {}
+
+
+def metadata_history(provenance):
+    """Expose known timestamps without inventing a fetch date for external tables."""
     return {'selected_at': provenance.get('created_at'),
             'accepted_at': provenance.get('accepted_at'),
-            'fetched_at': stage.get('created_at') if isinstance(stage, dict) else None}
+            'fetched_at': metadata_fetch(provenance).get('created_at')}
 
 
 def publish_latest(build, completed):

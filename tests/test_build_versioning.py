@@ -33,6 +33,27 @@ def configure(root, provenance=True):
     return config
 
 
+def test_freeze_and_check_taxdump_from_original_fetch(dataset_project):
+    root = dataset_project
+    config = configure(root)
+    cfg = yaml.safe_load(config.read_text())
+    cfg['taxonomy'] = {'cache_dir': 'resources/new-taxonomy'}
+    config.write_text(yaml.safe_dump(cfg))
+    path = root / 'input/provenance.json'
+    origin = json.loads(path.read_text())
+    origin['source_stage']['source_origin']['stage']['taxdump'] = {'sha256': 'b' * 64}
+    write_json(path, origin)
+    build = dataset.prepare(root, None, config, defer=True)
+    frozen = dataset.load(build)['config']['taxonomy']
+    assert frozen['metadata_taxdump_sha256'] == 'b' * 64
+    assert frozen['cache_dir'] == str(root / 'resources/new-taxonomy')
+    with pytest.raises(ValueError, match='incomplete metadata taxonomy'):
+        dataset.plan(root, config)
+    cfg['taxonomy']['database'] = 'input/taxa.sqlite'
+    config.write_text(yaml.safe_dump(cfg))
+    assert 'metadata_taxdump_sha256' not in dataset.plan(root, config)[0]['taxonomy']
+
+
 def test_timestamp_names_freeze_provenance_and_handle_same_second(dataset_project, monkeypatch):
     root = dataset_project
     imported(root)

@@ -31,7 +31,8 @@ Edit curation rules and exclusions as needed, then submit an update:
 sbatch run_metadata.sh update
 ```
 
-The job retrieves NCBI metadata, curates it, and publishes representative
+The job [prepares taxonomy](../README.md#taxonomy-before-sra-retrieval),
+retrieves NCBI metadata, curates it, and publishes representative
 metadata. It prints a UTC timestamped work path under
 `work/datasets/angiosperm_leaf/`. To review first, add `--dry-run`, then use the
 printed `accept` command after inspection.

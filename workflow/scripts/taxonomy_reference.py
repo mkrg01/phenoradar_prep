@@ -13,6 +13,20 @@ from dataset_assets import ProductIntegrityError, UncachedVerification, digest, 
 REQUIRED = ('taxa.sqlite', 'taxa.sqlite.traverse.pkl', 'taxdump.tar.gz')
 
 
+def read_metadata_archive(cache, expected_sha256=None):
+    """Verify the AMALGKIT source without importing AMALGKIT on build hosts."""
+    directory = Path(cache) / 'amalgkit'
+    marker = directory / 'source.json'
+    archive = directory / 'ete_taxonomy/taxdump.tar.gz'
+    if not marker.is_file() or archive.is_symlink() or not archive.is_file():
+        raise ProductIntegrityError(f'incomplete metadata taxonomy cache: {directory}')
+    receipt = json.loads(marker.read_text())
+    if expected_sha256 and receipt['sha256'] != expected_sha256:
+        raise ProductIntegrityError('taxonomy archive differs from the frozen snapshot')
+    verify(dict(path=str(archive), sha256=receipt['sha256']))
+    return archive, receipt
+
+
 def settings(root, config):
     if set(config) - {'cache_dir', 'database', 'missing_taxid'}:
         raise ValueError('unknown build.taxonomy settings')
@@ -31,7 +45,7 @@ def settings(root, config):
         raise ValueError('taxonomy.missing_taxid must be exclude, error or null')
 
 
-def read_reference(root, expected=None):
+def read_reference(root, expected=None, *, taxdump_sha256=None):
     root = Path(root)
     marker = root / 'reference.json'
     if expected is not None:
@@ -59,6 +73,8 @@ def read_reference(root, expected=None):
         raise ProductIntegrityError('taxonomy cache directories are missing')
     if data.get('taxdump_sha256') != next(entry['sha256'] for entry in inventory if entry['path'] == 'taxdump.tar.gz'):
         raise ProductIntegrityError('taxonomy archive identity differs from its inventory')
+    if taxdump_sha256 and data['taxdump_sha256'] != taxdump_sha256:
+        raise ProductIntegrityError('build taxonomy differs from the metadata taxonomy archive')
     return {'sha256': data['sha256'], 'dataset': str(directory),
             'taxdump_sha256': data['taxdump_sha256'], 'receipt': record(marker)}
 
@@ -67,15 +83,16 @@ def prepare(config, *, expected=None, cached_only=False):
     if not config.get('cache_dir'):
         return None
     root = Path(config['cache_dir']) / 'ete'
+    pinned = config.get('metadata_taxdump_sha256')
     if expected is not None or root.exists():
-        return read_reference(root, expected)
+        return read_reference(root, expected, taxdump_sha256=pinned)
     if cached_only:
         raise UncachedVerification('uncached taxonomy reference preparation')
     root.parent.mkdir(parents=True, exist_ok=True)
     with (root.parent / 'ete.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if root.exists():
-            return read_reference(root, expected)
+            return read_reference(root, expected, taxdump_sha256=pinned)
         staging = Path(tempfile.mkdtemp(prefix='.ete-', dir=root.parent))
         try:
             from ete4 import NCBITaxa
@@ -85,11 +102,18 @@ def prepare(config, *, expected=None, cached_only=False):
             for cache in ('ete', 'ete4'):
                 (dataset / cache).mkdir()
             archive = dataset / 'taxdump.tar.gz'
-            urlretrieve('https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump.tar.gz', archive)
+            if pinned or (root.parent / 'amalgkit').exists():
+                source, receipt = read_metadata_archive(root.parent, pinned)
+                shutil.copyfile(source, archive)
+                pinned = receipt['sha256']
+            else:
+                urlretrieve('https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/taxdump.tar.gz', archive)
             NCBITaxa(dbfile=str(dataset / 'taxa.sqlite'), taxdump_file=str(archive), update=False)
             if any(not (dataset / name).is_file() or not (dataset / name).stat().st_size for name in REQUIRED):
                 raise ValueError('incomplete ETE taxonomy database')
             taxdump = record(dataset / 'taxdump.tar.gz')['sha256']
+            if pinned and taxdump != pinned:
+                raise ProductIntegrityError('taxonomy archive changed during ETE preparation')
             identity = {name: record(dataset / name)['sha256'] for name in REQUIRED}
             write_json(dataset / 'identity.json', identity, compact=True)
             inventory = [dict(path=str(p.relative_to(dataset)), bytes=p.stat().st_size, sha256=record(p)['sha256'])
